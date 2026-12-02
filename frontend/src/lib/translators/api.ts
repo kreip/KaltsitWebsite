@@ -45,6 +45,7 @@ import type { StoryProgress } from "#/types/generated/StoryProgress";
 import type { TagWord } from "#/types/generated/TagWord";
 import type { TestEdits } from "#/types/generated/TestEdits";
 import type { TextSummary } from "#/types/generated/TextSummary";
+import type { TrackerData } from "#/types/generated/TrackerData";
 import type { TranslatorStoryLines } from "#/types/generated/TranslatorStoryLines";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
 import type { WordReplace } from "#/types/generated/WordReplace";
@@ -666,3 +667,41 @@ export const refreshSiteTextsFn = createServerFn({ method: "POST" }).handler(asy
     const res = await send("/translators/admin/site-texts", "POST");
     return (await res.json()) as SiteTextsLoaded;
 });
+
+/** The tracker's statuses: «нет перевода» (no row), «в работе», «в игре». */
+export type TrackerStatus = "none" | "work" | "game";
+
+/** The public translation tracker («Прогресс перевода»): anyone reads it; `canEdit` for a translator or an admin. */
+export const getTrackerFn = createServerFn({ method: "GET" }).handler(async (): Promise<TrackerData> => {
+    const res = await backendFetch("/translators/tracker", { bearerToken: optionalSiteToken() });
+    if (!res.ok) throw await parseError(res);
+    return (await res.json()) as TrackerData;
+});
+
+export function trackerQueryOptions() {
+    return queryOptions({ queryKey: [...TRANSLATORS_QUERY_ROOT, "tracker"], queryFn: () => getTrackerFn(), staleTime: 60_000 });
+}
+
+/** Set a story group's or an operator's column's status (a translator or an admin); `none` clears it. */
+export const setTrackerStatusFn = createServerFn({ method: "POST" })
+    .inputValidator((d: { kind: "story" | "operator"; objectId: string; columnId: string; status: TrackerStatus }) => d)
+    .handler(async ({ data }): Promise<null> => {
+        await send("/translators/tracker/status", "PUT", data);
+        return null;
+    });
+
+/** Add a line to «Последние изменения» (a translator or an admin). */
+export const addTrackerChangeFn = createServerFn({ method: "POST" })
+    .inputValidator((d: { day: string; text: string }) => d)
+    .handler(async ({ data }): Promise<null> => {
+        await send("/translators/tracker/changes", "POST", data);
+        return null;
+    });
+
+/** Delete a line of «Последние изменения» (a translator or an admin). */
+export const deleteTrackerChangeFn = createServerFn({ method: "POST" })
+    .inputValidator((d: { id: number }) => d)
+    .handler(async ({ data }): Promise<null> => {
+        await send(`/translators/tracker/changes/${data.id}`, "DELETE");
+        return null;
+    });

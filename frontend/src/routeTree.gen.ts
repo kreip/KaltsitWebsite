@@ -54,6 +54,7 @@ import { Route as ToolsSquadBuilderRouteImport } from './routes/tools.squad-buil
 import { Route as TranslatorsBookRouteImport } from './routes/translators_.book'
 import { Route as TranslatorsDevLoginRouteImport } from './routes/translators_.dev-login'
 import { Route as TranslatorsExportRouteImport } from './routes/translators_.export'
+import { Route as TranslatorsProgressRouteImport } from './routes/translators_.progress'
 import { Route as UserIdRouteImport } from './routes/user.$id'
 import { Route as UserLeaderboardRouteImport } from './routes/user.leaderboard'
 import { Route as UserSearchRouteImport } from './routes/user.search'
@@ -302,6 +303,11 @@ const TranslatorsExportRoute = TranslatorsExportRouteImport.update({
   path: '/translators/export',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TranslatorsProgressRoute = TranslatorsProgressRouteImport.update({
+  id: '/translators_/progress',
+  path: '/translators/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UserIdRoute = UserIdRouteImport.update({
   id: '/user/$id',
   path: '/user/$id',
@@ -465,6 +471,7 @@ export interface FileRoutesByFullPath {
   '/translators/book': typeof TranslatorsBookRoute
   '/translators/dev-login': typeof TranslatorsDevLoginRoute
   '/translators/export': typeof TranslatorsExportRoute
+  '/translators/progress': typeof TranslatorsProgressRoute
   '/user/$id': typeof UserIdRoute
   '/user/leaderboard': typeof UserLeaderboardRoute
   '/user/search': typeof UserSearchRoute
@@ -533,6 +540,7 @@ export interface FileRoutesByTo {
   '/translators/book': typeof TranslatorsBookRoute
   '/translators/dev-login': typeof TranslatorsDevLoginRoute
   '/translators/export': typeof TranslatorsExportRoute
+  '/translators/progress': typeof TranslatorsProgressRoute
   '/user/$id': typeof UserIdRoute
   '/user/leaderboard': typeof UserLeaderboardRoute
   '/user/search': typeof UserSearchRoute
@@ -604,6 +612,7 @@ export interface FileRoutesById {
   '/translators_/book': typeof TranslatorsBookRoute
   '/translators_/dev-login': typeof TranslatorsDevLoginRoute
   '/translators_/export': typeof TranslatorsExportRoute
+  '/translators_/progress': typeof TranslatorsProgressRoute
   '/user/$id': typeof UserIdRoute
   '/user/leaderboard': typeof UserLeaderboardRoute
   '/user/search': typeof UserSearchRoute
@@ -675,6 +684,7 @@ export interface FileRouteTypes {
     | '/translators/book'
     | '/translators/dev-login'
     | '/translators/export'
+    | '/translators/progress'
     | '/user/$id'
     | '/user/leaderboard'
     | '/user/search'
@@ -743,6 +753,7 @@ export interface FileRouteTypes {
     | '/translators/book'
     | '/translators/dev-login'
     | '/translators/export'
+    | '/translators/progress'
     | '/user/$id'
     | '/user/leaderboard'
     | '/user/search'
@@ -813,6 +824,7 @@ export interface FileRouteTypes {
     | '/translators_/book'
     | '/translators_/dev-login'
     | '/translators_/export'
+    | '/translators_/progress'
     | '/user/$id'
     | '/user/leaderboard'
     | '/user/search'
@@ -883,6 +895,7 @@ export interface RootRouteChildren {
   TranslatorsBookRoute: typeof TranslatorsBookRoute
   TranslatorsDevLoginRoute: typeof TranslatorsDevLoginRoute
   TranslatorsExportRoute: typeof TranslatorsExportRoute
+  TranslatorsProgressRoute: typeof TranslatorsProgressRoute
   UserIdRoute: typeof UserIdRoute
   UserLeaderboardRoute: typeof UserLeaderboardRoute
   UserSearchRoute: typeof UserSearchRoute
@@ -1210,6 +1223,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TranslatorsExportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/translators_/progress': {
+      id: '/translators_/progress'
+      path: '/translators/progress'
+      fullPath: '/translators/progress'
+      preLoaderRoute: typeof TranslatorsProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/user/$id': {
       id: '/user/$id'
       path: '/user/$id'
@@ -1470,6 +1490,7 @@ const rootRouteChildren: RootRouteChildren = {
   TranslatorsBookRoute: TranslatorsBookRoute,
   TranslatorsDevLoginRoute: TranslatorsDevLoginRoute,
   TranslatorsExportRoute: TranslatorsExportRoute,
+  TranslatorsProgressRoute: TranslatorsProgressRoute,
   UserIdRoute: UserIdRoute,
   UserLeaderboardRoute: UserLeaderboardRoute,
   UserSearchRoute: UserSearchRoute,

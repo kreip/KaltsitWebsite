@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-11-22T11:35:22.182Z",
+    "generatedAt": "2026-12-02T18:54:24.167Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -59756,6 +59756,287 @@
             "namespace": "translators",
             "source_text": "The translators' variants and machine translation.",
             "description": "Second line under the Show variants switch.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.absent.module",
+            "namespace": "translators",
+            "source_text": "No such module",
+            "description": "Hint on an empty cell: the operator has no such module.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.absent.record",
+            "namespace": "translators",
+            "source_text": "No such record",
+            "description": "Hint on an empty cell: the operator has no such record.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.changes.all",
+            "namespace": "translators",
+            "source_text": "Show all ({count})",
+            "description": "Button: unfold the whole list of changes.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.tracker.changes.empty",
+            "namespace": "translators",
+            "source_text": "Nothing yet.",
+            "description": "The list of changes is empty.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.changes.fewer",
+            "namespace": "translators",
+            "source_text": "Show fewer",
+            "description": "Button: fold the list of changes back.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.changes.title",
+            "namespace": "translators",
+            "source_text": "Latest changes",
+            "description": "Heading of the tracker's hand-written list of changes.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.dossier",
+            "namespace": "translators",
+            "source_text": "Personal file",
+            "description": "Operators table column (as in the team's sheet): the operator's file.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.moduleA",
+            "namespace": "translators",
+            "source_text": "Module α/β",
+            "description": "Operators table column: the α / β module.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.moduleD",
+            "namespace": "translators",
+            "source_text": "Module Δ",
+            "description": "Operators table column: the Δ module.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.moduleX",
+            "namespace": "translators",
+            "source_text": "Module X",
+            "description": "Operators table column: the X module.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.moduleY",
+            "namespace": "translators",
+            "source_text": "Module Y",
+            "description": "Operators table column: the Y module.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.operator",
+            "namespace": "translators",
+            "source_text": "Operator",
+            "description": "Operators table column: portrait and name.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.record1",
+            "namespace": "translators",
+            "source_text": "Operator record 1",
+            "description": "Operators table column: the first operator record.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.col.record2",
+            "namespace": "translators",
+            "source_text": "Operator record 2",
+            "description": "Operators table column: the second operator record.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.description",
+            "namespace": "translators",
+            "source_text": "Set by the translators by hand.",
+            "description": "One line under the tracker's heading.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.failed",
+            "namespace": "translators",
+            "source_text": "The progress could not be loaded.",
+            "description": "Load error of the translation tracker.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.filter.anyClass",
+            "namespace": "translators",
+            "source_text": "Any class",
+            "description": "Class filter: no filter.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.filter.anyStatus",
+            "namespace": "translators",
+            "source_text": "Any status",
+            "description": "Status filter: no filter.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.filter.class",
+            "namespace": "translators",
+            "source_text": "Class",
+            "description": "Label of the class filter.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.filter.count",
+            "namespace": "translators",
+            "source_text": "{count, plural, one {# operator} other {# operators}}",
+            "description": "How many operators the filters leave.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.tracker.filter.none",
+            "namespace": "translators",
+            "source_text": "No operator matches.",
+            "description": "The filters leave no operator.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.filter.search",
+            "namespace": "translators",
+            "source_text": "Operator",
+            "description": "Label of the operators' name search.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.filter.searchPlaceholder",
+            "namespace": "translators",
+            "source_text": "Name in Russian or English",
+            "description": "Placeholder of the operators' name search.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.filter.status",
+            "namespace": "translators",
+            "source_text": "Status",
+            "description": "Label of the status filter.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.meta.description",
+            "namespace": "translators",
+            "source_text": "What the ArknightsRU team has translated: the story and the operators, with the latest changes.",
+            "description": "Search-engine description of the public translation tracker.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.meta.title",
+            "namespace": "translators",
+            "source_text": "Translation progress",
+            "description": "Browser tab title of the public translation tracker (/translators/progress).",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.more",
+            "namespace": "translators",
+            "source_text": "Show more ({count} left)",
+            "description": "Button under the operators' table: the next page.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.tracker.rarity",
+            "namespace": "translators",
+            "source_text": "{rarity}-star",
+            "description": "Accessible name of an operator's rarity stars.",
+            "placeholders": [
+                "rarity"
+            ]
+        },
+        {
+            "key": "translators.tracker.status.game",
+            "namespace": "translators",
+            "source_text": "In the game",
+            "description": "Tracker status: the translation is in the game.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.status.none",
+            "namespace": "translators",
+            "source_text": "No translation",
+            "description": "Tracker status: nothing translated yet.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.status.work",
+            "namespace": "translators",
+            "source_text": "In progress",
+            "description": "Tracker status: being translated.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.subs.collections",
+            "namespace": "translators",
+            "source_text": "Story collections",
+            "description": "Stories sub-tab: story collections (vignettes).",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.subs.label",
+            "namespace": "translators",
+            "source_text": "Kinds of stories",
+            "description": "Accessible name of the Stories tab's sub-tabs.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.subs.main",
+            "namespace": "translators",
+            "source_text": "Main story",
+            "description": "Stories sub-tab: the main story's chapters.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.subs.side",
+            "namespace": "translators",
+            "source_text": "Side stories",
+            "description": "Stories sub-tab: side stories (events).",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.tabs.label",
+            "namespace": "translators",
+            "source_text": "Progress views",
+            "description": "Accessible name of the tracker's tab strip.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.tabs.operators",
+            "namespace": "translators",
+            "source_text": "Operators",
+            "description": "Tracker tab: the operators' table.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.tabs.stories",
+            "namespace": "translators",
+            "source_text": "Stories",
+            "description": "Tracker tab: story chapters and events.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.title",
+            "namespace": "translators",
+            "source_text": "Translation progress",
+            "description": "Heading of the public translation tracker.",
             "placeholders": []
         },
         {

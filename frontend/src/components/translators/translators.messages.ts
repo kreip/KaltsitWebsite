@@ -3008,6 +3008,162 @@ export const messages = {
         text: "A tag is broken: left open, or half a tag.",
         description: "Warning under the editor (warning colour): a tag not closed or broken.",
     },
+    "tracker.meta.title": {
+        text: "Translation progress",
+        description: "Browser tab title of the public translation tracker (/translators/progress).",
+    },
+    "tracker.meta.description": {
+        text: "What the ArknightsRU team has translated: the story and the operators, with the latest changes.",
+        description: "Search-engine description of the public translation tracker.",
+    },
+    "tracker.title": {
+        text: "Translation progress",
+        description: "Heading of the public translation tracker.",
+    },
+    "tracker.description": {
+        text: "Set by the translators by hand.",
+        description: "One line under the tracker's heading.",
+    },
+    "tracker.failed": {
+        text: "The progress could not be loaded.",
+        description: "Load error of the translation tracker.",
+    },
+    "tracker.tabs.label": {
+        text: "Progress views",
+        description: "Accessible name of the tracker's tab strip.",
+    },
+    "tracker.tabs.stories": {
+        text: "Stories",
+        description: "Tracker tab: story chapters and events.",
+    },
+    "tracker.tabs.operators": {
+        text: "Operators",
+        description: "Tracker tab: the operators' table.",
+    },
+    "tracker.subs.label": {
+        text: "Kinds of stories",
+        description: "Accessible name of the Stories tab's sub-tabs.",
+    },
+    "tracker.subs.main": {
+        text: "Main story",
+        description: "Stories sub-tab: the main story's chapters.",
+    },
+    "tracker.subs.side": {
+        text: "Side stories",
+        description: "Stories sub-tab: side stories (events).",
+    },
+    "tracker.subs.collections": {
+        text: "Story collections",
+        description: "Stories sub-tab: story collections (vignettes).",
+    },
+    "tracker.status.none": {
+        text: "No translation",
+        description: "Tracker status: nothing translated yet.",
+    },
+    "tracker.status.work": {
+        text: "In progress",
+        description: "Tracker status: being translated.",
+    },
+    "tracker.status.game": {
+        text: "In the game",
+        description: "Tracker status: the translation is in the game.",
+    },
+    "tracker.changes.title": {
+        text: "Latest changes",
+        description: "Heading of the tracker's hand-written list of changes.",
+    },
+    "tracker.changes.empty": {
+        text: "Nothing yet.",
+        description: "The list of changes is empty.",
+    },
+    "tracker.changes.all": {
+        text: "Show all ({count})",
+        description: "Button: unfold the whole list of changes.",
+    },
+    "tracker.changes.fewer": {
+        text: "Show fewer",
+        description: "Button: fold the list of changes back.",
+    },
+    "tracker.filter.search": {
+        text: "Operator",
+        description: "Label of the operators' name search.",
+    },
+    "tracker.filter.searchPlaceholder": {
+        text: "Name in Russian or English",
+        description: "Placeholder of the operators' name search.",
+    },
+    "tracker.filter.status": {
+        text: "Status",
+        description: "Label of the status filter.",
+    },
+    "tracker.filter.anyStatus": {
+        text: "Any status",
+        description: "Status filter: no filter.",
+    },
+    "tracker.filter.class": {
+        text: "Class",
+        description: "Label of the class filter.",
+    },
+    "tracker.filter.anyClass": {
+        text: "Any class",
+        description: "Class filter: no filter.",
+    },
+    "tracker.filter.count": {
+        text: "{count, plural, one {# operator} other {# operators}}",
+        description: "How many operators the filters leave.",
+    },
+    "tracker.filter.none": {
+        text: "No operator matches.",
+        description: "The filters leave no operator.",
+    },
+    "tracker.more": {
+        text: "Show more ({count} left)",
+        description: "Button under the operators' table: the next page.",
+    },
+    "tracker.rarity": {
+        text: "{rarity}-star",
+        description: "Accessible name of an operator's rarity stars.",
+    },
+    "tracker.col.operator": {
+        text: "Operator",
+        description: "Operators table column: portrait and name.",
+    },
+    "tracker.col.dossier": {
+        text: "Personal file",
+        description: "Operators table column (as in the team's sheet): the operator's file.",
+    },
+    "tracker.col.moduleX": {
+        text: "Module X",
+        description: "Operators table column: the X module.",
+    },
+    "tracker.col.moduleY": {
+        text: "Module Y",
+        description: "Operators table column: the Y module.",
+    },
+    "tracker.col.moduleD": {
+        text: "Module Δ",
+        description: "Operators table column: the Δ module.",
+    },
+    "tracker.col.moduleA": {
+        text: "Module α/β",
+        description: "Operators table column: the α / β module.",
+    },
+    "tracker.col.record1": {
+        text: "Operator record 1",
+        description: "Operators table column: the first operator record.",
+    },
+    "tracker.col.record2": {
+        text: "Operator record 2",
+        description: "Operators table column: the second operator record.",
+    },
+    "tracker.absent.module": {
+        text: "No such module",
+        description: "Hint on an empty cell: the operator has no such module.",
+    },
+    "tracker.absent.record": {
+        text: "No such record",
+        description: "Hint on an empty cell: the operator has no such record.",
+    },
 } satisfies MessageMap;
 
 export const { keys } = defineMessages({ namespace, messages });
