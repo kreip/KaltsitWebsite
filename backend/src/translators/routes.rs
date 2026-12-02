@@ -64,7 +64,7 @@ impl Member {
     }
 }
 
-async fn member_of(state: &AppState, auth: &MaybeAuthUser) -> Result<Option<Member>, ApiError> {
+pub async fn member_of(state: &AppState, auth: &MaybeAuthUser) -> Result<Option<Member>, ApiError> {
     let Some(user) = &auth.0 else {
         return Ok(None);
     };

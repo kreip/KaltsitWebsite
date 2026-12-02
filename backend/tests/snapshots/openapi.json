@@ -15652,6 +15652,164 @@
         ]
       }
     },
+    "/api/translators/tracker": {
+      "get": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "The tracker: statuses, operators, the groups' Russian names and «Последние\nизменения». Anyone, signed in or not.",
+        "operationId": "tracker",
+        "responses": {
+          "200": {
+            "description": "The translation tracker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerData"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/translators/tracker/changes": {
+      "post": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "Add a line to «Последние изменения» (a translator or an admin).",
+        "operationId": "add_tracker_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The line is added."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/translators/tracker/changes/{id}": {
+      "delete": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "Delete a line of «Последние изменения» (a translator or an admin).",
+        "operationId": "delete_tracker_change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The line's id.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The line is deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/translators/tracker/status": {
+      "put": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "Set one status (a translator or an admin). `none` clears it.",
+        "operationId": "set_tracker_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerStatusInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The status is set."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/upcoming": {
       "get": {
         "tags": [
@@ -40760,6 +40918,210 @@
           },
           "tokenSkinId": {
             "type": "string"
+          }
+        }
+      },
+      "TrackerChange": {
+        "type": "object",
+        "description": "One line of «Последние изменения».",
+        "required": [
+          "id",
+          "day",
+          "text"
+        ],
+        "properties": {
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EditPerson"
+              }
+            ]
+          },
+          "day": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackerChangeInput": {
+        "type": "object",
+        "description": "A line of «Последние изменения».",
+        "required": [
+          "day",
+          "text"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackerData": {
+        "type": "object",
+        "description": "The whole tracker.",
+        "required": [
+          "canEdit",
+          "marks",
+          "operators",
+          "names",
+          "changes"
+        ],
+        "properties": {
+          "canEdit": {
+            "type": "boolean",
+            "description": "The caller may set statuses and write «Последние изменения»."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackerChange"
+            },
+            "description": "The latest first."
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackerMark"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackerName"
+            },
+            "description": "The story groups' names in Russian, by their English name."
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackerOperator"
+            }
+          }
+        }
+      },
+      "TrackerMark": {
+        "type": "object",
+        "description": "One status set by hand.",
+        "required": [
+          "kind",
+          "objectId",
+          "columnId",
+          "status"
+        ],
+        "properties": {
+          "columnId": {
+            "type": "string",
+            "description": "An operator's column (`dossier`, `moduleX`…); empty for a story group."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`story` or `operator`."
+          },
+          "objectId": {
+            "type": "string",
+            "description": "The story group's id or the operator's char id."
+          },
+          "status": {
+            "type": "string",
+            "description": "`work` or `game`."
+          }
+        }
+      },
+      "TrackerName": {
+        "type": "object",
+        "description": "A story group's Russian name as the game shows it.",
+        "required": [
+          "en",
+          "ru"
+        ],
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "ru": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackerOperator": {
+        "type": "object",
+        "description": "A playable operator of the site's data, with the columns it has.",
+        "required": [
+          "id",
+          "name",
+          "rarity",
+          "profession",
+          "columns"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The columns this operator has: always `dossier`; a module column when it\nhas such a module; `record1` / `record2` for its operator records."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameRu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name as the game shows it in Russian (the pack's), when it has one."
+          },
+          "profession": {
+            "type": "string",
+            "description": "The game's class code (`WARRIOR`, `PIONEER`…)."
+          },
+          "rarity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TrackerStatusInput": {
+        "type": "object",
+        "description": "A status to set.",
+        "required": [
+          "kind",
+          "objectId",
+          "status"
+        ],
+        "properties": {
+          "columnId": {
+            "type": "string",
+            "description": "An operator's column; empty (or absent) for a story group."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`story` or `operator`."
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`none`, `work` or `game`."
           }
         }
       },

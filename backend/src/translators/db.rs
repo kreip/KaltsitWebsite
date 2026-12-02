@@ -79,6 +79,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ),
     ("t025_genders", include_str!("migrations/t025_genders.sql")),
     ("t026_cn_only", include_str!("migrations/t026_cn_only.sql")),
+    ("t027_tracker", include_str!("migrations/t027_tracker.sql")),
 ];
 
 pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::Error> {

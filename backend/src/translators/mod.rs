@@ -18,6 +18,7 @@ pub mod import;
 pub mod routes;
 pub mod site_texts;
 pub mod texts;
+pub mod tracker;
 
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -66,6 +67,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::test_edits))
         .routes(routes!(admin::delete_test_edits))
         .routes(routes!(admin::tag_words))
+        .routes(routes!(tracker::tracker))
+        .routes(routes!(tracker::set_tracker_status))
+        .routes(routes!(tracker::add_tracker_change))
+        .routes(routes!(tracker::delete_tracker_change))
         .merge(edits::router())
         .merge(texts::router())
 }
