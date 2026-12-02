@@ -8,7 +8,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import type React from "react";
 import { createContext, useCallback, useContext, useId, useMemo, useState } from "react";
 import { ClassIcon } from "#/components/operators/list/impl/components/Icons";
@@ -20,6 +20,7 @@ import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { Menu, MenuGroup, MenuGroupLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "#/components/ui/menu";
 import { OperatorAvatar } from "#/components/ui/operator-avatar";
 import { PageHeader } from "#/components/ui/page-header";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "#/components/ui/select";
@@ -37,7 +38,7 @@ import type { TrackerData } from "#/types/generated/TrackerData";
 import type { TrackerOperator } from "#/types/generated/TrackerOperator";
 import { Hint } from "./Hint";
 import { SectionLocale } from "./SectionLocale";
-import { dayOf, filterOperators, type ITrackerSearch, isoDay, markKey, marksOf, subOf, TRACKER_COLUMNS, TRACKER_STATUSES, TRACKER_SUBS, type TrackerColumn, type TrackerSub, type TrackerTab } from "./tracker";
+import { dayOf, filterOperators, type ITrackerSearch, isoDay, markKey, marksOf, subOf, TRACKER_COLUMNS, TRACKER_STATUSES, TRACKER_SUBS, type TrackerColumn, type TrackerSub, type TrackerTab, tabStatuses, tally } from "./tracker";
 import type { messages } from "./translators.messages";
 
 type T = TypedT<typeof messages>;
@@ -64,6 +65,8 @@ function TrackerBody({ search, onSearch }: { search: ITrackerSearch; onSearch: (
     const index = useQuery(storyIndexQueryOptions(useGamedataServer()));
     const marks = useMemo(() => marksOf(tracker.data), [tracker.data]);
     const tab: TrackerTab = search.tab ?? "stories";
+    const groupIds = useMemo(() => ((index.data as LibIndex | undefined)?.groups ?? []).filter((g) => subOf(g) !== null).map((g) => g.id), [index.data]);
+    const counts = useMemo(() => (tracker.data && (tab === "operators" || index.data) ? tally(tabStatuses(tab, groupIds, tracker.data.operators, marks)) : null), [tab, groupIds, tracker.data, index.data, marks]);
 
     return (
         <div className="page-shell [--page-max:1400px]">
@@ -74,6 +77,7 @@ function TrackerBody({ search, onSearch }: { search: ITrackerSearch; onSearch: (
                 <CanEdit.Provider value={tracker.data?.canEdit ?? false}>
                     <div className="flex flex-col gap-6">
                         <Changes changes={tracker.data?.changes} t={t} />
+                        {counts ? <Summary counts={counts} t={t} /> : null}
                         <Tabs value={tab} onValueChange={(v: string) => onSearch({ ...search, tab: v === "operators" ? "operators" : undefined })}>
                             <TabsList aria-label={t("tracker.tabs.label")}>
                                 <TabsTab value="stories">{t("tracker.tabs.stories")}</TabsTab>
@@ -97,10 +101,33 @@ function TrackerBody({ search, onSearch }: { search: ITrackerSearch; onSearch: (
     );
 }
 
-/** The status as a badge: «нет перевода» outlined, «в работе» in the warning tone, «в игре» in the success tone. */
+/** The badge tone of a status: «нет перевода» grey, «в работе» the warning tone, «в игре» the success tone. */
+const TONE = { none: "secondary", work: "warning", game: "success" } as const;
+/** The same tones as text, for the line over the tabs. */
+const TEXT_TONE = { none: "text-muted-foreground", work: "text-warning-foreground", game: "text-success-foreground" } as const;
+/** The line's order: what is done first. */
+const SUMMARY_ORDER = ["game", "work", "none"] as const;
+
 export function StatusBadge({ status, t }: { status: TrackerStatus; t: T }): React.ReactElement {
-    const variant = status === "game" ? "success" : status === "work" ? "warning" : "outline";
-    return <Badge variant={variant}>{t(`tracker.status.${status}`)}</Badge>;
+    return <Badge variant={TONE[status]}>{t(`tracker.status.${status}`)}</Badge>;
+}
+
+/** «В игре: N · В работе: M · Нет перевода: K» over the tabs, for the open tab, each in its status's tone. */
+function Summary({ counts, t }: { counts: Record<TrackerStatus, number>; t: T }): React.ReactElement {
+    return (
+        <p className="flex flex-wrap items-center gap-x-2 font-medium text-sm tabular-nums">
+            {SUMMARY_ORDER.map((s, i) => (
+                <span key={s} className="inline-flex items-center gap-2">
+                    {i > 0 ? (
+                        <span aria-hidden="true" className="text-subtle-foreground">
+                            ·
+                        </span>
+                    ) : null}
+                    <span className={TEXT_TONE[s]}>{t("tracker.summary", { status: t(`tracker.status.${s}`), count: counts[s] })}</span>
+                </span>
+            ))}
+        </p>
+    );
 }
 
 /** Set a status at once on the page, then on the server; a failure puts the server's back. */
@@ -125,24 +152,34 @@ function useSetStatus(t: T) {
     });
 }
 
-/** The status: a badge, or for a translator a drop-down of the three. `label` names what it is the status of. */
+/** The status: a badge; for a translator the badge is a button that opens the three. `label` names what it is the status of. */
 function Status({ kind, objectId, columnId = "", status, label, t }: { kind: "story" | "operator"; objectId: string; columnId?: string; status: TrackerStatus; label: string; t: T }): React.ReactElement {
     const canEdit = useContext(CanEdit);
     const set = useSetStatus(t);
     if (!canEdit) return <StatusBadge status={status} t={t} />;
     return (
-        <Select value={status} onValueChange={(v: string | null) => v && v !== status && set.mutate({ kind, objectId, columnId, status: v as TrackerStatus })}>
-            <SelectTrigger size="sm" className="w-auto min-w-0" aria-label={t("tracker.statusOf", { name: label })}>
-                <SelectValue>{() => <StatusBadge status={status} t={t} />}</SelectValue>
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-                {TRACKER_STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                        <StatusBadge status={s} t={t} />
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
+        <Menu>
+            <MenuTrigger
+                render={(p) => (
+                    <Badge {...p} variant={TONE[status]} render={<button type="button" />} aria-label={t("tracker.statusOf", { name: label, status: t(`tracker.status.${status}`) })}>
+                        {t(`tracker.status.${status}`)}
+                        <ChevronDown aria-hidden="true" />
+                    </Badge>
+                )}
+            />
+            <MenuPopup align="start">
+                <MenuGroup>
+                    <MenuGroupLabel>{label}</MenuGroupLabel>
+                    <MenuRadioGroup value={status} onValueChange={(v: string) => v !== status && set.mutate({ kind, objectId, columnId, status: v as TrackerStatus })}>
+                        {TRACKER_STATUSES.map((s) => (
+                            <MenuRadioItem key={s} value={s}>
+                                <StatusBadge status={s} t={t} />
+                            </MenuRadioItem>
+                        ))}
+                    </MenuRadioGroup>
+                </MenuGroup>
+            </MenuPopup>
+        </Menu>
     );
 }
 
@@ -281,11 +318,11 @@ function StoryCard({ group, ru, status, onOpen, t }: { group: LibGroup; ru: stri
     const fraction = useMemo(() => noFraction(group), [group]);
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
-            <GroupCard group={group} fraction={fraction} onOpen={onOpen} hideKind />
-            <div className="flex items-start justify-between gap-2 px-1">
+            <GroupCard group={group} fraction={fraction} onOpen={onOpen} hideKind drawnName={ru} />
+            <div className="flex flex-col items-start gap-1 px-1">
                 <span className="min-w-0 text-sm">
-                    <span className="block truncate font-medium">{ru ?? group.name}</span>
-                    {ru && ru !== group.name ? <span className="block truncate text-muted-foreground text-xs">{group.name}</span> : null}
+                    <span className="block text-pretty break-words font-medium leading-snug">{ru ?? group.name}</span>
+                    {ru && ru !== group.name ? <span className="block break-words text-muted-foreground text-xs">{group.name}</span> : null}
                 </span>
                 <Status kind="story" objectId={group.id} status={status} label={ru ?? group.name} t={t} />
             </div>

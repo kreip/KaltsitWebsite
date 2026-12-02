@@ -6,7 +6,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "#/components/ui/tooltip";
 import { useMediaQuery } from "#/hooks/use-media-query";
 import { useT } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
-import { humanTime, minutesFor, useReadingSpeed } from "#/lib/story/reading";
+import { minutesFor, useHumanTime, useReadingSpeed } from "#/lib/story/reading";
 import { cn } from "#/lib/utils";
 import type { messages as archiveMessages } from "./Archive.messages";
 import { plateCrop, plateSource, titleSource } from "./art";
@@ -71,6 +71,8 @@ export interface IGroupCardProps {
     onOpen: (groupId: string) => void;
     /** Drop the kind badge: the section heading over a single-kind section already names it. */
     hideKind?: boolean;
+    /** The name the card draws as text when it has no logotype (fork: the translation tracker's Russian name); a logotype image is never replaced. */
+    drawnName?: string;
 }
 
 /** Row inks go on the button because the row's left rule reads `--ticket-c1`; the ticket's live on `InkDot` / `InkFill`. */
@@ -123,13 +125,13 @@ const NO_ART_INK = { "--ticket-c1": FALLBACK_PALETTE.c1 } as React.CSSProperties
  * card's corner. An error before hydration never reaches `onError`, so the ref
  * also reads an image that already finished with no pixels.
  */
-function Logotype({ url, name }: { url: string; name: string }): React.ReactElement {
+function Logotype({ url, name, fallback }: { url: string; name: string; fallback?: string }): React.ReactElement {
     const [failed, setFailed] = useState(false);
     const check = useCallback((el: HTMLImageElement | null) => {
         // A lazy image still waiting to load has no currentSrc yet; only a finished request counts.
         if (el?.complete && el.currentSrc !== "" && el.naturalWidth === 0) setFailed(true);
     }, []);
-    if (failed) return <FittedTitle name={name} />;
+    if (failed) return <FittedTitle name={fallback ?? name} />;
     return <img ref={check} src={url} alt={name} loading="lazy" decoding="async" className={styles.logotype} onError={() => setFailed(true)} />;
 }
 
@@ -154,16 +156,17 @@ function FittedTitle({ name }: { name: string }): React.ReactElement {
  * `stage_mix_story_overall_group_item_view` (`ui/[uc]mixstory.ab`): key visual
  * cover-fitted at 113%, 516x260 logotype on top. Dark in both themes.
  */
-export const GroupCard = memo(function GroupCard({ group, fraction, onOpen, hideKind = false }: IGroupCardProps): React.ReactElement {
+export const GroupCard = memo(function GroupCard({ group, fraction, onOpen, hideKind = false, drawnName }: IGroupCardProps): React.ReactElement {
     const t: BrowseT = useT("story");
     const { wpm } = useReadingSpeed();
+    const humanTime = useHumanTime();
     // Key visual first, cover as fallback, and the inks sample the same pick:
     // a chapter that opens on a fade derives a black cover with no colour in it.
     const plate = plateSource(group);
     const art = plate.kind === "none" ? null : asset(plate.url);
     const title = titleSource(group);
     const pct = fraction.total > 0 ? Math.round((fraction.read / fraction.total) * 100) : 0;
-    const spec = specParts(group, t, wpm);
+    const spec = specParts(group, t, wpm, humanTime);
 
     return (
         <div className={styles.cardWrap}>
@@ -174,7 +177,7 @@ export const GroupCard = memo(function GroupCard({ group, fraction, onOpen, hide
                         <span aria-hidden="true" className={styles.scrim} />
                         <span className={styles.content}>
                             {hideKind ? null : <span className={styles.badge}>{t(`browse.badge.${kindOf(group)}`)}</span>}
-                            {title.kind === "logotype" ? <Logotype key={title.url} url={asset(title.url)} name={group.name} /> : <FittedTitle name={group.name} />}
+                            {title.kind === "logotype" ? <Logotype key={title.url} url={asset(title.url)} name={group.name} fallback={drawnName} /> : <FittedTitle name={drawnName ?? group.name} />}
                         </span>
                         <span aria-hidden="true" className={styles.progress}>
                             <InkFill art={art} pct={pct} />
@@ -213,7 +216,7 @@ export const GroupCard = memo(function GroupCard({ group, fraction, onOpen, hide
  * time (the reader's wpm over the group's word count) is appended when the wire
  * has a count, so card and sheet quote the same span.
  */
-function specParts(group: LibGroup, t: BrowseT, wpm: number): string[] {
+function specParts(group: LibGroup, t: BrowseT, wpm: number, humanTime: (minutes: number) => string): string[] {
     const model = specModel(group, cardCode(group));
     const entries = t("browse.card.entries", { count: model.entries });
     const parts = model.kind === "chapter" ? [t("browse.card.chapter", { n: model.chapter }), entries] : model.year === null ? [model.code, entries] : [model.code, String(model.year), entries];
@@ -226,6 +229,7 @@ function specParts(group: LibGroup, t: BrowseT, wpm: number): string[] {
 export const GroupRow = memo(function GroupRow({ group, fraction, onOpen, hideKind = false }: IGroupCardProps): React.ReactElement {
     const t: BrowseT = useT("story");
     const { wpm } = useReadingSpeed();
+    const humanTime = useHumanTime();
     const art = plateSource(group);
     const thumb = art.kind === "none" ? null : asset(art.url);
     const mark = group.iconUrl ? asset(group.iconUrl) : null;
@@ -251,7 +255,7 @@ export const GroupRow = memo(function GroupRow({ group, fraction, onOpen, hideKi
                     <span className={styles.rowTitle}>{group.name}</span>
                     <span className={styles.rowSpec}>
                         <span aria-hidden="true" className={styles.dot} />
-                        {specParts(group, t, wpm).join(" · ")}
+                        {specParts(group, t, wpm, humanTime).join(" · ")}
                     </span>
                 </span>
                 {fraction.total > 0 ? (

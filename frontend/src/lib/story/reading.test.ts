@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { clampMinutesPerDay, clampWpm, clockTime, DEFAULT_MINUTES_PER_DAY, DEFAULT_WPM, humanTime, minutesFor, paceSpan } from "./reading";
 
 describe("humanTime", () => {
+    it("writes the units in the reader's language outside English", () => {
+        expect(humanTime(31, "ru")).toBe("31 мин");
+        expect(humanTime(153, "ru")).toBe("2 ч 33 мин");
+        expect(humanTime(120, "ru")).toBe("2 ч");
+        expect(humanTime(1800, "ru")).toBe("1 дн. 6 ч");
+        expect(humanTime(0, "ru")).toBe("0 мин");
+        expect(humanTime(31, "en-US")).toBe("31m");
+    });
+
     it("prints minutes under an hour", () => {
         expect(humanTime(31)).toBe("31m");
         expect(humanTime(59.4)).toBe("59m");

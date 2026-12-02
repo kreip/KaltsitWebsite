@@ -435,7 +435,7 @@ function ExportBody({ group, storyId, open, running }: { group: BookGroup; story
 
             <div className="flex flex-col gap-3 border-border border-t pt-4">
                 <p className="text-sm tabular-nums" data-export-estimate aria-live="polite">
-                    {estimate.stories === 0 ? t("export.empty") : t("export.estimate", { stories: estimate.stories, words: estimate.words, time: humanTime(estimate.minutes), images: estimate.images, size })}
+                    {estimate.stories === 0 ? t("export.empty") : t("export.estimate", { stories: estimate.stories, words: estimate.words, time: humanTime(estimate.minutes, locale), images: estimate.images, size })}
                 </p>
                 {estimate.stories > 0 && !estimate.exactImages ? <p className="-mt-2 text-muted-foreground text-xs">{t("export.estimate.rough")}</p> : null}
                 {blobWarning ? (

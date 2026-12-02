@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TrackerOperator } from "#/types/generated/TrackerOperator";
-import { dayOf, filterOperators, markKey, marksOf, subOf } from "./tracker";
+import { dayOf, filterOperators, markKey, marksOf, subOf, type TrackerStatus, tabStatuses, tally } from "./tracker";
 
 const op = (id: string, name: string, nameRu: string | null, profession: string, columns: string[]): TrackerOperator => ({ id, name, nameRu, rarity: 6, profession, columns });
 const OPS = [op("char_002_amiya", "Amiya", "Амия", "CASTER", ["dossier", "moduleX", "record1"]), op("char_003_kalts", "Kal'tsit", "Кальцит", "MEDIC", ["dossier", "record1"]), op("char_017_huang", "Blaze", "Блэйз", "WARRIOR", ["dossier", "moduleX", "moduleY"])];
@@ -49,5 +49,18 @@ describe("the changes' form", () => {
     it("writes today's day as the server reads it", async () => {
         const { isoDay } = await import("./tracker");
         expect(isoDay(new Date(2026, 0, 5))).toBe("2026-01-05");
+    });
+});
+
+describe("tally", () => {
+    it("counts a story group each, and an operator's existing columns each", () => {
+        const marks = new Map<string, TrackerStatus>([
+            [markKey("story", "main_0"), "game"],
+            [markKey("story", "main_1"), "work"],
+            [markKey("operator", "a", "moduleX"), "work"],
+        ]);
+        expect(tally(tabStatuses("stories", ["main_0", "main_1", "main_2"], [], marks))).toEqual({ none: 1, work: 1, game: 1 });
+        const ops = [op("a", "A", null, "WARRIOR", ["dossier", "moduleX"])];
+        expect(tally(tabStatuses("operators", [], ops, marks))).toEqual({ none: 1, work: 1, game: 0 });
     });
 });

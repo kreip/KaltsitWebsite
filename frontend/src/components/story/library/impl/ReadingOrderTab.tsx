@@ -8,7 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import { useFormatters, useT } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
 import type { StoryProgress } from "#/lib/story/progress";
-import { humanTime, minutesFor, useReadingSpeed } from "#/lib/story/reading";
+import { minutesFor, useHumanTime, useReadingSpeed } from "#/lib/story/reading";
 import { cn } from "#/lib/utils";
 import type { messages as browseMessages } from "./Browse.messages";
 import { type LibGroup, readFraction, sortedStories } from "./derive";
@@ -120,6 +120,7 @@ function OrderSection({ section, dates, progress, gameRead, expanded, onExpand }
     const note = section.kind === "undated" ? t("reading.section.undated.note", { undated: dates.undated, dated: dates.dated }) : section.kind === "unlinked" ? t("reading.section.unlinked.note") : null;
     const f = useFormatters();
     const { wpm } = useReadingSpeed();
+    const humanTime = useHumanTime();
     const totals = sectionTotals(
         section.rows.map((row) => row.group),
         progress,

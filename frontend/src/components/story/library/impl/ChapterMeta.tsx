@@ -11,7 +11,7 @@ import { Button } from "#/components/ui/button";
 import { useFormatters, useT } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
 import { type StoryProgress, saveProgress } from "#/lib/story/progress";
-import { humanTime, minutesFor, useReadingSpeed } from "#/lib/story/reading";
+import { minutesFor, useHumanTime, useReadingSpeed } from "#/lib/story/reading";
 import type { messages } from "./Browse.messages";
 import { releaseYear, specModel } from "./chapters";
 import { groupWords, type LibGroup, pickContinue, readFraction, sortedStories } from "./derive";
@@ -35,6 +35,7 @@ export const MetaRow = memo(function MetaRow({ group, progress, gameRead }: { gr
     const t: BrowseT = useT("story");
     const f = useFormatters();
     const { wpm } = useReadingSpeed();
+    const humanTime = useHumanTime();
     const fraction = readFraction(group.stories, progress, gameRead);
     const words = groupWords(group);
     const spans = setWords(group.stories, progress, gameRead);

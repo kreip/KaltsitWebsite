@@ -5,7 +5,7 @@ import { Kicker } from "#/components/ui/kicker";
 import { useFormatters, useT } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
 import type { StoryProgress } from "#/lib/story/progress";
-import { humanTime, MAX_MINUTES_PER_DAY, MAX_WPM, MIN_MINUTES_PER_DAY, MIN_WPM, minutesFor, paceSpan, useReadingSpeed } from "#/lib/story/reading";
+import { MAX_MINUTES_PER_DAY, MAX_WPM, MIN_MINUTES_PER_DAY, MIN_WPM, minutesFor, paceSpan, useHumanTime, useReadingSpeed } from "#/lib/story/reading";
 import type { LibIndex } from "./derive";
 import { KindBadge } from "./GroupCard";
 import type { messages } from "./ReadingStats.messages";
@@ -30,6 +30,7 @@ export interface IReadingStatsProps {
  */
 export function ReadingStats({ index, progress, gameRead }: IReadingStatsProps): React.ReactElement {
     const t: StatsT = useT("story");
+    const humanTime = useHumanTime();
     const f = useFormatters();
     const { wpm, setWpm, minutesPerDay, setMinutesPerDay } = useReadingSpeed();
     const wpmId = useId();

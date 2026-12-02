@@ -15,7 +15,9 @@
  * testable without a DOM and the two persisted numbers have exactly one owner.
  */
 
+import { useCallback } from "react";
 import { useLocalStorageState } from "#/hooks/use-local-storage-state";
+import { useLocale } from "#/lib/i18n";
 import { clamp } from "./num";
 
 /** Both keys carry the site prefix every other document in this browser does (`myrtle.story.settings`, `myrtle.story.progress`), so a reader clearing this site's state can recognise them. */
@@ -75,27 +77,35 @@ export function minutesFor(words: number, wpm: number): number {
  * reaches, and the smaller one is dropped when it is zero rather than printed
  * as `7h 0m`.
  *
- * The unit letters are NOT translated. They are symbols on a tabular-nums
- * figure, the way the `1,234` beside them is, and splitting them into four
- * message keys would buy a translator four strings of one letter each.
+ * English keeps its unit letters. Any other `locale` writes the units as that
+ * language abbreviates them (`Intl.NumberFormat`, unit style, short): Russian
+ * `31 мин`, `2 ч 33 мин`, `1 дн. 6 ч`, `6 мес.` (fork: «Мьюлсис» runs in Russian).
  */
-export function humanTime(minutes: number): string {
-    if (!Number.isFinite(minutes) || minutes <= 0) return "0m";
+export function humanTime(minutes: number, locale = "en"): string {
+    const english = locale === "en" || locale.startsWith("en-");
+    const unit = (n: number, u: "minute" | "hour" | "day" | "month", letter: string) => (english ? `${n}${letter}` : new Intl.NumberFormat(locale, { style: "unit", unit: u, unitDisplay: "short", maximumFractionDigits: 1 }).format(n));
+    if (!Number.isFinite(minutes) || minutes <= 0) return unit(0, "minute", "m");
     const whole = Math.round(minutes);
-    if (whole < 1) return "<1m";
-    if (whole < 60) return `${whole}m`;
+    if (whole < 1) return `<${unit(1, "minute", "m")}`;
+    if (whole < 60) return unit(whole, "minute", "m");
     if (whole < MINUTES_PER_DAY) {
         const hours = Math.floor(whole / 60);
         const rest = whole % 60;
-        return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+        return rest === 0 ? unit(hours, "hour", "h") : `${unit(hours, "hour", "h")} ${unit(rest, "minute", "m")}`;
     }
     if (whole < MINUTES_PER_MONTH) {
         const hours = Math.round(whole / 60);
         const days = Math.floor(hours / 24);
         const rest = hours % 24;
-        return rest === 0 ? `${days}d` : `${days}d ${rest}h`;
+        return rest === 0 ? unit(days, "day", "d") : `${unit(days, "day", "d")} ${unit(rest, "hour", "h")}`;
     }
-    return `${(whole / MINUTES_PER_MONTH).toFixed(1)} months`;
+    return english ? `${(whole / MINUTES_PER_MONTH).toFixed(1)} months` : unit(Number((whole / MINUTES_PER_MONTH).toFixed(1)), "month", "");
+}
+
+/** {@link humanTime} in the page's language (fork: «31 мин» on the Russian site, «31m» on the English one). */
+export function useHumanTime(): (minutes: number) => string {
+    const locale = useLocale();
+    return useCallback((minutes: number) => humanTime(minutes, locale), [locale]);
 }
 
 /**

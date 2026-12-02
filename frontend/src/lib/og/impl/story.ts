@@ -163,7 +163,7 @@ export function buildStoryOgData(index: StoryIndex, storyId: string, args: IBuil
     if (siblings.length > 1 && at >= 0) stats.push({ label: cardMessage("og.story.position", source), value: `${at + 1} / ${siblings.length}` });
     if (entry.hasScript && entry.wordCount > 0) {
         stats.push({ label: cardMessage("og.story.words", source), value: entry.wordCount.toLocaleString("en-US") });
-        stats.push({ label: cardMessage("og.story.reading", source), value: `~${humanTime(minutesFor(entry.wordCount, args.wpm ?? DEFAULT_WPM))}` });
+        stats.push({ label: cardMessage("og.story.reading", source), value: `~${humanTime(minutesFor(entry.wordCount, args.wpm ?? DEFAULT_WPM), source?.locale ?? DEFAULT_LOCALE)}` });
     }
 
     let artKind: StoryOgArtKind = "none";

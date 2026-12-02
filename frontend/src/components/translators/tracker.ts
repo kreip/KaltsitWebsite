@@ -4,6 +4,9 @@
  */
 import type { LibGroup } from "#/components/story/library/impl/derive";
 import type { TrackerStatus } from "#/lib/translators/api";
+
+export type { TrackerStatus };
+
 import type { TrackerData } from "#/types/generated/TrackerData";
 import type { TrackerOperator } from "#/types/generated/TrackerOperator";
 
@@ -70,4 +73,17 @@ export function dayOf(day: string): Date {
 export function isoDay(date: Date): string {
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** How many statuses of each kind: the line over the tabs («В игре: N · В работе: M · Нет перевода: K»). */
+export function tally(statuses: Iterable<TrackerStatus>): Record<TrackerStatus, number> {
+    const out: Record<TrackerStatus, number> = { none: 0, work: 0, game: 0 };
+    for (const s of statuses) out[s] += 1;
+    return out;
+}
+
+/** The statuses a tab counts: a story group each, or an operator's column each (columns with «—» are not counted). */
+export function tabStatuses(tab: TrackerTab, groupIds: readonly string[], operators: readonly TrackerOperator[], marks: ReadonlyMap<string, TrackerStatus>): TrackerStatus[] {
+    if (tab === "stories") return groupIds.map((id) => marks.get(markKey("story", id)) ?? "none");
+    return operators.flatMap((op) => op.columns.map((c) => marks.get(markKey("operator", op.id, c)) ?? "none"));
 }

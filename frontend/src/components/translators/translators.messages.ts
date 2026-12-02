@@ -3169,8 +3169,12 @@ export const messages = {
         description: "Toast: a status or a line of the changes was not saved.",
     },
     "tracker.statusOf": {
-        text: "Status: {name}",
-        description: "Accessible name of a status drop-down (a translator's view).",
+        text: "{name}: {status}. Change the status",
+        description: "Accessible name of a status badge a translator clicks to change it. {name} is the chapter or the operator's column, {status} the current status.",
+    },
+    "tracker.summary": {
+        text: "{status}: {count}",
+        description: "One part of the line over the tabs, e.g. «In game: 12». {status} is the status's name, {count} how many.",
     },
     "tracker.changes.day": {
         text: "Date",
