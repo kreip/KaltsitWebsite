@@ -3164,6 +3164,34 @@ export const messages = {
         text: "No such record",
         description: "Hint on an empty cell: the operator has no such record.",
     },
+    "tracker.saveFailed": {
+        text: "Not saved. Try again.",
+        description: "Toast: a status or a line of the changes was not saved.",
+    },
+    "tracker.statusOf": {
+        text: "Status: {name}",
+        description: "Accessible name of a status drop-down (a translator's view).",
+    },
+    "tracker.changes.day": {
+        text: "Date",
+        description: "Label of the date of a new line of the changes.",
+    },
+    "tracker.changes.text": {
+        text: "Change",
+        description: "Label of the text of a new line of the changes.",
+    },
+    "tracker.changes.placeholder": {
+        text: "Translation added: …",
+        description: "Placeholder of the text of a new line of the changes.",
+    },
+    "tracker.changes.add": {
+        text: "Add to changes",
+        description: "Button: add the line to «Latest changes».",
+    },
+    "tracker.changes.delete": {
+        text: "Delete the line",
+        description: "Accessible name of the delete button of a line of the changes.",
+    },
 } satisfies MessageMap;
 
 export const { keys } = defineMessages({ namespace, messages });

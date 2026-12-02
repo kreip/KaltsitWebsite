@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-02T18:54:24.167Z",
+    "generatedAt": "2026-12-02T18:56:05.557Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -59773,6 +59773,13 @@
             "placeholders": []
         },
         {
+            "key": "translators.tracker.changes.add",
+            "namespace": "translators",
+            "source_text": "Add to changes",
+            "description": "Button: add the line to «Latest changes».",
+            "placeholders": []
+        },
+        {
             "key": "translators.tracker.changes.all",
             "namespace": "translators",
             "source_text": "Show all ({count})",
@@ -59780,6 +59787,20 @@
             "placeholders": [
                 "count"
             ]
+        },
+        {
+            "key": "translators.tracker.changes.day",
+            "namespace": "translators",
+            "source_text": "Date",
+            "description": "Label of the date of a new line of the changes.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.changes.delete",
+            "namespace": "translators",
+            "source_text": "Delete the line",
+            "description": "Accessible name of the delete button of a line of the changes.",
+            "placeholders": []
         },
         {
             "key": "translators.tracker.changes.empty",
@@ -59793,6 +59814,20 @@
             "namespace": "translators",
             "source_text": "Show fewer",
             "description": "Button: fold the list of changes back.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.changes.placeholder",
+            "namespace": "translators",
+            "source_text": "Translation added: …",
+            "description": "Placeholder of the text of a new line of the changes.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.tracker.changes.text",
+            "namespace": "translators",
+            "source_text": "Change",
+            "description": "Label of the text of a new line of the changes.",
             "placeholders": []
         },
         {
@@ -59963,6 +59998,13 @@
             ]
         },
         {
+            "key": "translators.tracker.saveFailed",
+            "namespace": "translators",
+            "source_text": "Not saved. Try again.",
+            "description": "Toast: a status or a line of the changes was not saved.",
+            "placeholders": []
+        },
+        {
             "key": "translators.tracker.status.game",
             "namespace": "translators",
             "source_text": "In the game",
@@ -59982,6 +60024,15 @@
             "source_text": "In progress",
             "description": "Tracker status: being translated.",
             "placeholders": []
+        },
+        {
+            "key": "translators.tracker.statusOf",
+            "namespace": "translators",
+            "source_text": "Status: {name}",
+            "description": "Accessible name of a status drop-down (a translator's view).",
+            "placeholders": [
+                "name"
+            ]
         },
         {
             "key": "translators.tracker.subs.collections",

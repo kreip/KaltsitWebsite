@@ -813,5 +813,12 @@
     "tracker.col.record1": "Личная история 1",
     "tracker.col.record2": "Личная история 2",
     "tracker.absent.module": "Модуля нет",
-    "tracker.absent.record": "Истории нет"
+    "tracker.absent.record": "Истории нет",
+    "tracker.saveFailed": "Не сохранилось. Попробуйте ещё раз.",
+    "tracker.statusOf": "Статус: {name}",
+    "tracker.changes.day": "Дата",
+    "tracker.changes.text": "Изменение",
+    "tracker.changes.placeholder": "Добавлен перевод: …",
+    "tracker.changes.add": "Добавить запись в изменения",
+    "tracker.changes.delete": "Удалить запись"
 }

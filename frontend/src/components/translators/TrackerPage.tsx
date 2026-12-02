@@ -6,10 +6,11 @@
  * by hand and tied to nothing else in the section; the groups and operators come
  * from the site's data, so a new one shows with «нет перевода».
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { Trash2 } from "lucide-react";
 import type React from "react";
-import { useCallback, useId, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useId, useMemo, useState } from "react";
 import { ClassIcon } from "#/components/operators/list/impl/components/Icons";
 import { CLASSES } from "#/components/operators/list/impl/constants";
 import type { IReadFraction, LibGroup, LibIndex } from "#/components/story/library/impl/derive";
@@ -25,17 +26,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "#
 import { Skeleton } from "#/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "#/components/ui/tabs";
+import { toastManager } from "#/components/ui/toast";
 import { storyIndexQueryOptions } from "#/lib/api/story";
 import { useFormatters, useGamedataServer, useT } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
-import { type TrackerStatus, trackerQueryOptions } from "#/lib/translators/api";
+import { addTrackerChangeFn, deleteTrackerChangeFn, setTrackerStatusFn, type TrackerStatus, trackerQueryOptions } from "#/lib/translators/api";
 import { professionLabel } from "#/lib/utils";
 import type { TrackerChange } from "#/types/generated/TrackerChange";
 import type { TrackerData } from "#/types/generated/TrackerData";
 import type { TrackerOperator } from "#/types/generated/TrackerOperator";
 import { Hint } from "./Hint";
 import { SectionLocale } from "./SectionLocale";
-import { dayOf, filterOperators, type ITrackerSearch, markKey, marksOf, subOf, TRACKER_COLUMNS, TRACKER_STATUSES, TRACKER_SUBS, type TrackerColumn, type TrackerSub, type TrackerTab } from "./tracker";
+import { dayOf, filterOperators, type ITrackerSearch, isoDay, markKey, marksOf, subOf, TRACKER_COLUMNS, TRACKER_STATUSES, TRACKER_SUBS, type TrackerColumn, type TrackerSub, type TrackerTab } from "./tracker";
 import type { messages } from "./translators.messages";
 
 type T = TypedT<typeof messages>;
@@ -44,6 +46,9 @@ type T = TypedT<typeof messages>;
 const OPERATORS_PAGE = 100;
 /** How many lines of «Последние изменения» show before «Показать все». */
 const CHANGES_SHOWN = 8;
+
+/** A translator or an admin: the statuses are drop-downs, «Последние изменения» has its form. */
+const CanEdit = createContext(false);
 
 export function TrackerPage({ search, onSearch }: { search: ITrackerSearch; onSearch: (next: ITrackerSearch) => void }): React.ReactElement {
     return (
@@ -66,25 +71,27 @@ function TrackerBody({ search, onSearch }: { search: ITrackerSearch; onSearch: (
             {tracker.isError ? (
                 <LoadFailed message={t("tracker.failed")} onRetry={() => void tracker.refetch()} />
             ) : (
-                <div className="flex flex-col gap-6">
-                    <Changes changes={tracker.data?.changes} t={t} />
-                    <Tabs value={tab} onValueChange={(v: string) => onSearch({ ...search, tab: v === "operators" ? "operators" : undefined })}>
-                        <TabsList aria-label={t("tracker.tabs.label")}>
-                            <TabsTab value="stories">{t("tracker.tabs.stories")}</TabsTab>
-                            <TabsTab value="operators">{t("tracker.tabs.operators")}</TabsTab>
-                        </TabsList>
-                        <TabsPanel value="stories" className="pt-4">
-                            {index.isError ? (
-                                <LoadFailed message={t("tracker.failed")} onRetry={() => void index.refetch()} />
-                            ) : (
-                                <Stories index={index.data as LibIndex | undefined} data={tracker.data} marks={marks} sub={search.sub ?? "main"} onSub={(sub) => onSearch({ ...search, sub: sub === "main" ? undefined : sub })} t={t} />
-                            )}
-                        </TabsPanel>
-                        <TabsPanel value="operators" className="pt-4">
-                            <Operators data={tracker.data} marks={marks} t={t} />
-                        </TabsPanel>
-                    </Tabs>
-                </div>
+                <CanEdit.Provider value={tracker.data?.canEdit ?? false}>
+                    <div className="flex flex-col gap-6">
+                        <Changes changes={tracker.data?.changes} t={t} />
+                        <Tabs value={tab} onValueChange={(v: string) => onSearch({ ...search, tab: v === "operators" ? "operators" : undefined })}>
+                            <TabsList aria-label={t("tracker.tabs.label")}>
+                                <TabsTab value="stories">{t("tracker.tabs.stories")}</TabsTab>
+                                <TabsTab value="operators">{t("tracker.tabs.operators")}</TabsTab>
+                            </TabsList>
+                            <TabsPanel value="stories" className="pt-4">
+                                {index.isError ? (
+                                    <LoadFailed message={t("tracker.failed")} onRetry={() => void index.refetch()} />
+                                ) : (
+                                    <Stories index={index.data as LibIndex | undefined} data={tracker.data} marks={marks} sub={search.sub ?? "main"} onSub={(sub) => onSearch({ ...search, sub: sub === "main" ? undefined : sub })} t={t} />
+                                )}
+                            </TabsPanel>
+                            <TabsPanel value="operators" className="pt-4">
+                                <Operators data={tracker.data} marks={marks} t={t} />
+                            </TabsPanel>
+                        </Tabs>
+                    </div>
+                </CanEdit.Provider>
             )}
         </div>
     );
@@ -96,10 +103,61 @@ export function StatusBadge({ status, t }: { status: TrackerStatus; t: T }): Rea
     return <Badge variant={variant}>{t(`tracker.status.${status}`)}</Badge>;
 }
 
+/** Set a status at once on the page, then on the server; a failure puts the server's back. */
+function useSetStatus(t: T) {
+    const queryClient = useQueryClient();
+    const key = trackerQueryOptions().queryKey;
+    return useMutation({
+        mutationFn: (d: { kind: "story" | "operator"; objectId: string; columnId: string; status: TrackerStatus }) => setTrackerStatusFn({ data: d }),
+        onMutate: async (d) => {
+            await queryClient.cancelQueries({ queryKey: key });
+            queryClient.setQueryData(key, (old: TrackerData | undefined) => {
+                if (!old) return old;
+                const marks = old.marks.filter((m) => !(m.kind === d.kind && m.objectId === d.objectId && m.columnId === d.columnId));
+                if (d.status !== "none") marks.push({ kind: d.kind, objectId: d.objectId, columnId: d.columnId, status: d.status });
+                return { ...old, marks };
+            });
+        },
+        onError: () => {
+            toastManager.add({ title: t("tracker.saveFailed"), type: "error" });
+            void queryClient.invalidateQueries({ queryKey: key });
+        },
+    });
+}
+
+/** The status: a badge, or for a translator a drop-down of the three. `label` names what it is the status of. */
+function Status({ kind, objectId, columnId = "", status, label, t }: { kind: "story" | "operator"; objectId: string; columnId?: string; status: TrackerStatus; label: string; t: T }): React.ReactElement {
+    const canEdit = useContext(CanEdit);
+    const set = useSetStatus(t);
+    if (!canEdit) return <StatusBadge status={status} t={t} />;
+    return (
+        <Select value={status} onValueChange={(v: string | null) => v && v !== status && set.mutate({ kind, objectId, columnId, status: v as TrackerStatus })}>
+            <SelectTrigger size="sm" className="w-auto min-w-0" aria-label={t("tracker.statusOf", { name: label })}>
+                <SelectValue>{() => <StatusBadge status={status} t={t} />}</SelectValue>
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+                {TRACKER_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                        <StatusBadge status={s} t={t} />
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
+
 /** «Последние изменения»: the date and the line, the latest first. */
 function Changes({ changes, t }: { changes: readonly TrackerChange[] | undefined; t: T }): React.ReactElement {
     const f = useFormatters();
     const [all, setAll] = useState(false);
+    const canEdit = useContext(CanEdit);
+    const queryClient = useQueryClient();
+    const refresh = () => queryClient.invalidateQueries({ queryKey: trackerQueryOptions().queryKey });
+    const remove = useMutation({
+        mutationFn: (id: number) => deleteTrackerChangeFn({ data: { id } }),
+        onSuccess: refresh,
+        onError: () => toastManager.add({ title: t("tracker.saveFailed"), type: "error" }),
+    });
     const shown = all ? (changes ?? []) : (changes ?? []).slice(0, CHANGES_SHOWN);
     return (
         <section aria-labelledby="tracker-changes" className="flex flex-col gap-2">
@@ -115,7 +173,12 @@ function Changes({ changes, t }: { changes: readonly TrackerChange[] | undefined
                     {shown.map((c) => (
                         <li key={c.id} className="flex gap-3">
                             <span className="w-28 shrink-0 text-muted-foreground tabular-nums">{f.calendarDay(dayOf(c.day))}</span>
-                            <span className="min-w-0 whitespace-pre-line">{c.text}</span>
+                            <span className="min-w-0 flex-1 whitespace-pre-line">{c.text}</span>
+                            {canEdit ? (
+                                <Button variant="ghost" size="icon-xs" aria-label={t("tracker.changes.delete")} disabled={remove.isPending} onClick={() => remove.mutate(c.id)}>
+                                    <Trash2 aria-hidden="true" />
+                                </Button>
+                            ) : null}
                         </li>
                     ))}
                 </ul>
@@ -125,7 +188,44 @@ function Changes({ changes, t }: { changes: readonly TrackerChange[] | undefined
                     {all ? t("tracker.changes.fewer") : t("tracker.changes.all", { count: changes.length })}
                 </Button>
             ) : null}
+            {canEdit ? <AddChange onAdded={refresh} t={t} /> : null}
         </section>
+    );
+}
+
+/** «Добавить запись в изменения»: a date (today by default) and a line. */
+function AddChange({ onAdded, t }: { onAdded: () => Promise<unknown>; t: T }): React.ReactElement {
+    const ids = { day: useId(), text: useId() };
+    const [day, setDay] = useState(() => isoDay(new Date()));
+    const [text, setText] = useState("");
+    const add = useMutation({
+        mutationFn: () => addTrackerChangeFn({ data: { day, text: text.trim() } }),
+        onSuccess: async () => {
+            setText("");
+            await onAdded();
+        },
+        onError: () => toastManager.add({ title: t("tracker.saveFailed"), type: "error" }),
+    });
+    return (
+        <form
+            className="mt-1 flex flex-wrap items-end gap-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (text.trim() && day) add.mutate();
+            }}
+        >
+            <div className="flex flex-col gap-1.5">
+                <Label htmlFor={ids.day}>{t("tracker.changes.day")}</Label>
+                <Input id={ids.day} type="date" size="sm" value={day} required onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDay(e.target.value)} />
+            </div>
+            <div className="flex min-w-64 flex-1 flex-col gap-1.5">
+                <Label htmlFor={ids.text}>{t("tracker.changes.text")}</Label>
+                <Input id={ids.text} size="sm" value={text} maxLength={500} placeholder={t("tracker.changes.placeholder")} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setText(e.target.value)} />
+            </div>
+            <Button type="submit" size="sm" loading={add.isPending} disabled={!text.trim() || !day}>
+                {t("tracker.changes.add")}
+            </Button>
+        </form>
     );
 }
 
@@ -187,7 +287,7 @@ function StoryCard({ group, ru, status, onOpen, t }: { group: LibGroup; ru: stri
                     <span className="block truncate font-medium">{ru ?? group.name}</span>
                     {ru && ru !== group.name ? <span className="block truncate text-muted-foreground text-xs">{group.name}</span> : null}
                 </span>
-                <StatusBadge status={status} t={t} />
+                <Status kind="story" objectId={group.id} status={status} label={ru ?? group.name} t={t} />
             </div>
         </div>
     );
@@ -313,7 +413,7 @@ function OperatorRow({ op, marks, t }: { op: TrackerOperator; marks: ReadonlyMap
             </TableCell>
             {TRACKER_COLUMNS.map((c) => (
                 <TableCell key={c} className="py-1.5 text-center">
-                    {op.columns.includes(c) ? <StatusBadge status={marks.get(markKey("operator", op.id, c)) ?? "none"} t={t} /> : <Absent column={c} t={t} />}
+                    {op.columns.includes(c) ? <Status kind="operator" objectId={op.id} columnId={c} status={marks.get(markKey("operator", op.id, c)) ?? "none"} label={`${name} · ${t(`tracker.col.${c}`)}`} t={t} /> : <Absent column={c} t={t} />}
                 </TableCell>
             ))}
         </TableRow>

@@ -44,3 +44,10 @@ describe("the translation tracker", () => {
         expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 11, 2]);
     });
 });
+
+describe("the changes' form", () => {
+    it("writes today's day as the server reads it", async () => {
+        const { isoDay } = await import("./tracker");
+        expect(isoDay(new Date(2026, 0, 5))).toBe("2026-01-05");
+    });
+});
