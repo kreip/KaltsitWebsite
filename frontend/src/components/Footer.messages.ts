@@ -31,6 +31,10 @@ export const messages = {
         text: "Credits and licences",
         description: "Footer link to the credits page: who made the site and its fonts, with the licences (the font credit lives there).",
     },
+    "footer.translationProgress": {
+        text: "Translation progress",
+        description: "Footer link to the public translation tracker (fork).",
+    },
     "footer.donate": {
         text: "Donate",
         description: "Footer link to the donation page. A verb.",

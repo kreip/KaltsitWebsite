@@ -35,6 +35,9 @@ export default function Footer() {
                         <a href={CONTACT_URL} target="_blank" rel="noreferrer" className={FOOTER_LINK}>
                             {t("footer.channel")}
                         </a>
+                        <Link to="/translators/progress" className={FOOTER_LINK}>
+                            {t("footer.translationProgress")}
+                        </Link>
                         <Link to="/credits" className={FOOTER_LINK}>
                             {t("footer.credits")}
                         </Link>

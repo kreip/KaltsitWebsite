@@ -40,6 +40,22 @@ export const messages = {
         text: "Russifier",
         description: "Top-level nav link to the section for the Russian translation team (fork: translators' section).",
     },
+    "header.translators.progress.label": {
+        text: "Translation progress",
+        description: "Item of the Russifier menu: the public translation tracker (fork).",
+    },
+    "header.translators.progress.desc": {
+        text: "What is translated: the story and the operators",
+        description: "Description of the translation tracker item in the Russifier menu (fork).",
+    },
+    "header.translators.work.label": {
+        text: "Translators' workplace",
+        description: "Item of the Russifier menu: the translators' section, for signed-in users (fork).",
+    },
+    "header.translators.work.desc": {
+        text: "The game's texts, proposals and the glossary",
+        description: "Description of the translators' section item in the Russifier menu (fork).",
+    },
     "header.players": {
         text: "Players",
         description: "Top-level nav menu for other people's profiles, search and the leaderboard.",

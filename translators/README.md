@@ -67,6 +67,24 @@ arktr's, as before.
   site's schemas: they are older than the client) have none.
 - On screen: View → Chinese on the Story, Search and Game sections tabs.
 
+## Translation progress (public)
+
+`/translators/progress` («Прогресс перевода»; the «Русификатор» menu and the footer link to it) is for
+everyone, signed in or not: «Последние изменения» (a date and a line, the latest first), **Stories** —
+the main story, the side stories (intermezzi among them) and the story collections, each chapter the
+library's own card (`GroupCard`) with its Russian name — and **Operators**: portrait, name and the
+columns of the team's sheet «Трекер личных дел» (Personal file, Modules X / Y / Δ / α-β, Operator
+records 1 and 2; «—» where the operator has no such module or record), with a name search (Russian or
+English) and status and class filters. Each status is «нет перевода», «в работе» or «в игре».
+
+The statuses are **set by hand** and tied to nothing else in the section: a translator or an admin
+sees a drop-down at each card and cell and the «Добавить запись в изменения» form on the same page.
+They live in `translators.tracker_statuses` (no row is «нет перевода») and `translators.tracker_changes`
+(migration t027, `backend/src/translators/tracker.rs`; `GET /api/translators/tracker` for anyone,
+`PUT …/tracker/status`, `POST` / `DELETE …/tracker/changes` for a translator or an admin). The chapters
+come from the story library, the operators from the game data (playable and obtainable: no reserve or
+event-only operators), so a new one shows by itself with «нет перевода».
+
 ## Development sign-in
 
 Off unless the backend has `TRANSLATORS_DEV_LOGIN=1`. When on, `/translators/dev-login`

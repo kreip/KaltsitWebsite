@@ -84,8 +84,15 @@ export default function Header() {
             { href: "/tools", label: t("header.tools"), items: toolItems, sections: toolSections },
             { href: "/gacha", label: t("header.gacha"), items: gachaItems },
             { href: "/tier-lists", label: t("header.tierLists") },
-            // Fork: the translators' section, for its members only.
-            ...(translatorsMember ? [{ href: "/translators", label: t("header.translators") }] : []),
+            // Fork: «Русификатор» — the public translation progress for everyone, the translators' section once signed in.
+            {
+                href: "/translators/progress",
+                label: t("header.translators"),
+                items: [
+                    { href: "/translators/progress", label: t("header.translators.progress.label"), desc: t("header.translators.progress.desc"), icon: "list-todo" as const },
+                    ...(translatorsMember ? [{ href: "/translators", label: t("header.translators.work.label"), desc: t("header.translators.work.desc"), icon: "book" as const }] : []),
+                ],
+            },
             { href: "/user", label: t("header.players"), items: playerItems },
         ];
     }, [t, user, translatorsMember]);
