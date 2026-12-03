@@ -3,9 +3,9 @@
 //! the old pack's Russian is kept apart (`ru_old`, the «Старый пак» variant).
 //!
 //! - **The story**: a site line finds its entry by the script's path, line and
-//!   option (`Address::Story`); an entry of a site story with no line there (a
-//!   note, an old numeric key) is added to the story as it is; a story the
-//!   site's library lacks becomes a story of its own (`tm:<path>`, `/` as `:`), its lines
+//!   option (`Address::Story`); an entry of a site story with no line there (an
+//!   old numeric key) is added to the story as it is (a `note`, a picture's
+//!   name, is not shown); a story the site's library lacks becomes a story of its own (`tm:<path>`, `/` as `:`), its lines
 //!   straight from the textmap.
 //! - **Every other text**: by its English (as the game looks it up); each game
 //!   data place takes an entry of its record when the key names the record's
@@ -94,6 +94,9 @@ pub struct TextmapSummary {
     pub places_replaced: usize,
     /// Speakers' names with a translation in the textmap.
     pub speakers_with_ru: usize,
+    /// `note` entries (the names of an interlude's pictures: `bg_black`, `cutin_char_18`): nothing
+    /// to translate, so no line and no edit; the export leaves them as they are.
+    pub hidden_notes: usize,
     pub examples: Vec<TmExample>,
 }
 
@@ -376,6 +379,10 @@ pub fn apply(
             used[i] = true;
             let e = &entries[i];
             let kind = key_kind(&e.key);
+            if kind == "note" {
+                s.hidden_notes += 1;
+                continue;
+            }
             match entry_line(e, matcher, &ix.speaker_ru) {
                 Some(l) if !taken.contains(&(l.line, l.part)) => {
                     lines.push(l);
@@ -408,12 +415,20 @@ pub fn apply(
             used[i] = true;
             let e = &entries[i];
             let kind = key_kind(&e.key);
+            if kind == "note" {
+                s.hidden_notes += 1;
+                continue;
+            }
             if let Some(l) = entry_line(e, matcher, &ix.speaker_ru)
                 && taken.insert((l.line, l.part))
             {
                 lines.push(l);
                 s.by_kind.entry(kind.to_owned()).or_default().added += 1;
             }
+        }
+        // Only pictures' names: no story to show.
+        if lines.is_empty() {
+            continue;
         }
         lines.sort_by_key(|l| (l.line, l.part));
         let (group_id, group_en, group_ru) = group_of(path);
