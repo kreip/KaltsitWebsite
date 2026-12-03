@@ -23,6 +23,11 @@ services:
             # filled assets/output/cn: `download.sh cn 6 gamedata`, then
             # `unpacker extract … --gamedata` (translators/README.md). Never served.
             TRANSLATORS_CN_DIR: /data/output/cn
+            # Kolooo's textmap (the game's Russian by key): uploaded on the Admin tab
+            # («Обслуживание» → «Загрузить textmap»), kept in a volume of its own.
+            TRANSLATORS_TEXTMAP_DIR: /data/translators/textmap
+        volumes:
+            - translators-textmap:/data/translators/textmap
 
     frontend:
         image: kaltsit-translators-frontend:local
@@ -32,3 +37,6 @@ services:
             args:
                 VITE_BACKEND_URL: http://localhost:3060
                 VITE_SITE_URL: http://localhost:3000
+
+volumes:
+    translators-textmap:

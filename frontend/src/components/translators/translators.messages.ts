@@ -2332,6 +2332,40 @@ export const messages = {
         text: "Rebuilds the section's lines and texts from the EN scripts, the pack's dictionaries and arktr; re-runnable, about 3 minutes. Edits are kept.",
         description: "Under the import button.",
     },
+    "admin.textmap.upload": {
+        text: "Upload textmap",
+        description: "Admin tab, Service: button that picks Kolooo's textmap file (JSON) and uploads it; the import starts after it.",
+    },
+    "admin.textmap.uploading": {
+        text: "Uploading: {percent} % ({done} of {total})",
+        description: "Under the Upload textmap button while the file goes up in parts.",
+    },
+    "admin.textmap.mb": { text: "{mb} MB", description: "A file's size in megabytes." },
+    "admin.textmap.current": {
+        text: "Now: {name} · {size} · uploaded by {who} {date}",
+        description: "Beside the Upload textmap button: the textmap the import reads now.",
+    },
+    "admin.textmap.none": {
+        text: "No textmap on the server yet: the game's Russian is the old pack's.",
+        description: "Beside the Upload textmap button when no file was uploaded.",
+    },
+    "admin.textmap.notConfigured": {
+        text: "The server has no folder for the textmap (TRANSLATORS_TEXTMAP_DIR).",
+        description: "Beside the disabled Upload textmap button.",
+    },
+    "admin.textmap.done": {
+        text: "Textmap uploaded, the import started",
+        description: "Toast after a textmap's upload.",
+    },
+    "admin.textmap.failed": {
+        text: "The upload failed: {error}",
+        description: "Toast when a textmap's upload fails.",
+    },
+    "admin.textmap.hint": {
+        text: "Kolooo's JSON file (~250 MB) with the game's Russian by key. It goes up in parts; then the import runs by itself (a few minutes). The previous file stays on the server.",
+        description: "Under the Upload textmap button.",
+    },
+    "admin.import.phase.textmap": { text: "reading the textmap", description: "Import step." },
     "admin.siteTexts.refresh": {
         text: "Refresh site texts",
         description: "Button that loads the site's Russian around the section (header, menus, shared buttons) into the site's translations again.",

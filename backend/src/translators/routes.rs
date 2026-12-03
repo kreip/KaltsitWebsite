@@ -1014,6 +1014,11 @@ pub async fn import_status_body(state: &AppState) -> Result<ImportStatus, ApiErr
 }
 
 static IMPORT_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// An import runs now.
+pub fn import_running() -> bool {
+    IMPORT_RUNNING.load(Ordering::SeqCst)
+}
 static IMPORT_ERROR: Mutex<Option<String>> = Mutex::new(None);
 /// The running import's step and when it started (unix seconds).
 static IMPORT_PHASE: Mutex<Option<(String, i64)>> = Mutex::new(None);

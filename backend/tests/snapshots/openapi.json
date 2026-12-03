@@ -13300,6 +13300,225 @@
         ]
       }
     },
+    "/api/translators/admin/textmap": {
+      "get": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "The textmap's state (an admin).",
+        "operationId": "textmap_info",
+        "responses": {
+          "200": {
+            "description": "The textmap in place and the last upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextmapInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/translators/admin/textmap/uploads": {
+      "post": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "Start an upload of a textmap (an admin): an empty file on the server.",
+        "operationId": "start_upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The upload's id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/translators/admin/textmap/uploads/{id}": {
+      "put": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "One part of an upload (an admin): the bytes from `offset`. A part sent\nagain after a lost answer is taken as already written.",
+        "operationId": "upload_part",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The upload's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Where the part starts in the file.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many bytes the server has.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/translators/admin/textmap/uploads/{id}/finish": {
+      "post": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "Finish an upload (an admin): the whole file came — it takes the current\none's place (that one kept as the previous) and the import starts.",
+        "operationId": "finish_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The upload's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The import's state right after: running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/translators/agreements": {
       "put": {
         "tags": [
@@ -40207,6 +40426,57 @@
           }
         }
       },
+      "TextmapInfo": {
+        "type": "object",
+        "description": "The textmap the import reads now, and whether uploads can be taken.",
+        "required": [
+          "configured",
+          "present",
+          "maxPart"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "The server has a folder for the textmap (`TRANSLATORS_TEXTMAP_DIR`)."
+          },
+          "maxPart": {
+            "type": "integer",
+            "description": "The largest part of an upload, in bytes.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last upload: its file name, size, who and when."
+          },
+          "present": {
+            "type": "boolean",
+            "description": "The file is in place."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "uploadedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ThemeKind": {
         "type": "string",
         "enum": [
@@ -42030,6 +42300,42 @@
               "boolean",
               "null"
             ]
+          }
+        }
+      },
+      "UploadStart": {
+        "type": "object",
+        "description": "A new upload: the file's name and size.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "UploadState": {
+        "type": "object",
+        "description": "An upload's id and how many bytes the server has of it.",
+        "required": [
+          "id",
+          "received"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

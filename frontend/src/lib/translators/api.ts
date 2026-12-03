@@ -44,10 +44,12 @@ import type { SiteTextsLoaded } from "#/types/generated/SiteTextsLoaded";
 import type { StoryProgress } from "#/types/generated/StoryProgress";
 import type { TagWord } from "#/types/generated/TagWord";
 import type { TestEdits } from "#/types/generated/TestEdits";
+import type { TextmapInfo } from "#/types/generated/TextmapInfo";
 import type { TextSummary } from "#/types/generated/TextSummary";
 import type { TrackerData } from "#/types/generated/TrackerData";
 import type { TranslatorStoryLines } from "#/types/generated/TranslatorStoryLines";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
+import type { UploadState } from "#/types/generated/UploadState";
 import type { WordReplace } from "#/types/generated/WordReplace";
 
 /** Every query of the section starts with this, so one invalidation refreshes them all (sign-in, sign-out). */
@@ -645,6 +647,32 @@ export const startImportFn = createServerFn({ method: "POST" }).handler(async ()
     const res = await send("/translators/admin/import", "POST");
     return (await res.json()) as ImportStatus;
 });
+
+/** The textmap in place and its last upload (an admin). */
+export const getTextmapInfoFn = createServerFn({ method: "GET" }).handler(async (): Promise<TextmapInfo> => {
+    const res = await send("/translators/admin/textmap", "GET");
+    return (await res.json()) as TextmapInfo;
+});
+
+export function textmapInfoQueryOptions() {
+    return queryOptions({ queryKey: [...ADMIN_QUERY_ROOT, "textmap"], queryFn: () => getTextmapInfoFn() });
+}
+
+/** Start an upload of a textmap: its id (the parts go through `/translators/textmap-upload`). */
+export const startTextmapUploadFn = createServerFn({ method: "POST" })
+    .inputValidator((d: { name: string; size: number }) => d)
+    .handler(async ({ data }): Promise<UploadState> => {
+        const res = await send("/translators/admin/textmap/uploads", "POST", data);
+        return (await res.json()) as UploadState;
+    });
+
+/** The whole file came: it takes the current textmap's place and the import starts. */
+export const finishTextmapUploadFn = createServerFn({ method: "POST" })
+    .inputValidator((d: { id: string }) => d)
+    .handler(async ({ data }): Promise<ImportStatus> => {
+        const res = await send(`/translators/admin/textmap/uploads/${encodeURIComponent(data.id)}/finish`, "POST");
+        return (await res.json()) as ImportStatus;
+    });
 
 /** Load the site's Russian around the section (site-ru.json) into the site's translations again (an admin). */
 export const getTestEditsFn = createServerFn({ method: "GET" }).handler(async (): Promise<TestEdits> => {

@@ -18,9 +18,11 @@ pub mod import;
 pub mod routes;
 pub mod site_texts;
 pub mod texts;
+pub mod textmap;
 pub mod tracker;
 
-use utoipa_axum::router::OpenApiRouter;
+use axum::extract::DefaultBodyLimit;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
 use crate::app::state::AppState;
@@ -67,6 +69,14 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::test_edits))
         .routes(routes!(admin::delete_test_edits))
         .routes(routes!(admin::tag_words))
+        .routes(routes!(textmap::upload::textmap_info))
+        .routes(routes!(textmap::upload::start_upload))
+        // A part of the textmap (up to 8 MiB) is bigger than axum's default body limit.
+        .routes(
+            routes!(textmap::upload::upload_part)
+                .layer(DefaultBodyLimit::max(textmap::upload::MAX_PART + 64 * 1024)),
+        )
+        .routes(routes!(textmap::upload::finish_upload))
         .routes(routes!(tracker::tracker))
         .routes(routes!(tracker::set_tracker_status))
         .routes(routes!(tracker::add_tracker_change))

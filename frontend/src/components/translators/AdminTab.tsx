@@ -6,15 +6,16 @@
  * with the development sign-in on, the test edits to clean away.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Languages, Play, Trash2, X } from "lucide-react";
+import { Check, Copy, Languages, Play, Trash2, Upload, X } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle } from "#/components/ui/alert-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Checkbox } from "#/components/ui/checkbox";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Meter } from "#/components/ui/meter";
+import { Progress, ProgressIndicator, ProgressTrack } from "#/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "#/components/ui/select";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Spinner } from "#/components/ui/spinner";
@@ -29,15 +30,18 @@ import {
     adminStatsQueryOptions,
     decideRequestFn,
     deleteTestEditsFn,
+    finishTextmapUploadFn,
     importStatusQueryOptions,
     membersQueryOptions,
     refreshSiteTextsFn,
     removeMemberFn,
     setMemberRoleFn,
     startImportFn,
+    startTextmapUploadFn,
     TRANSLATORS_QUERY_ROOT,
     tagWordsQueryOptions,
     testEditsQueryOptions,
+    textmapInfoQueryOptions,
 } from "#/lib/translators/api";
 import type { AccessRequest } from "#/types/generated/AccessRequest";
 import type { EditCounts } from "#/types/generated/EditCounts";
@@ -345,6 +349,94 @@ function ImportSummary({ status, t }: { status: ImportStatus; t: T }): React.Rea
     return <span className="text-muted-foreground text-xs">{t("admin.import.last", { date: f.date(status.lastFinishedAt * 1000, { dateStyle: "medium", timeStyle: "short" }), lines: f.number(last.lines ?? 0), texts: f.number(last.texts ?? 0), seconds: Math.round((last.millis ?? 0) / 1000) })}</span>;
 }
 
+/** Send a textmap in parts (through `/translators/textmap-upload`), each tried again a few times on a failure; then put it in place and start the import. */
+async function uploadTextmap(file: File, maxPart: number, onSent: (bytes: number) => void): Promise<ImportStatus> {
+    const { id } = await startTextmapUploadFn({ data: { name: file.name, size: file.size } });
+    let offset = 0;
+    while (offset < file.size) {
+        const part = file.slice(offset, Math.min(file.size, offset + maxPart));
+        for (let attempt = 1; ; attempt++) {
+            let res: Response | null = null;
+            try {
+                res = await fetch(`/translators/textmap-upload?id=${id}&offset=${offset}`, { method: "PUT", body: part });
+            } catch {
+                res = null;
+            }
+            if (res?.ok) {
+                offset = ((await res.json()) as { received: number }).received;
+                break;
+            }
+            // A refusal (no access, a wrong part) will not pass on a second try; a lost connection or a busy server may.
+            const final = res !== null && [400, 401, 403, 404, 409].includes(res.status);
+            if (final || attempt >= 5) throw new Error(res ? `${res.status} ${(await res.text()).slice(0, 200)}` : "no connection");
+            await new Promise((r) => setTimeout(r, 2_000 * attempt));
+        }
+        onSent(offset);
+    }
+    return finishTextmapUploadFn({ data: { id } });
+}
+
+/** «Загрузить textmap»: the file Kolooo sends (~250 MB), uploaded in parts with its progress; the import starts after it. */
+function TextmapUpload({ t }: { t: T }): React.ReactElement {
+    const f = useFormatters();
+    const queryClient = useQueryClient();
+    const info = useQuery(textmapInfoQueryOptions());
+    const status = useQuery(importStatusQueryOptions());
+    const fileRef = useRef<HTMLInputElement>(null);
+    const [sent, setSent] = useState<{ done: number; total: number } | null>(null);
+    const mb = (bytes: number) => t("admin.textmap.mb", { mb: f.number(Math.round(bytes / 1_048_576)) });
+    const upload = useMutation({
+        mutationFn: (file: File) => {
+            setSent({ done: 0, total: file.size });
+            return uploadTextmap(file, info.data?.maxPart ?? 8_388_608, (done) => setSent({ done, total: file.size }));
+        },
+        onSuccess: (data) => {
+            queryClient.setQueryData(importStatusQueryOptions().queryKey, data);
+            void queryClient.invalidateQueries({ queryKey: textmapInfoQueryOptions().queryKey });
+            toastManager.add({ title: t("admin.textmap.done"), type: "success" });
+        },
+        onError: (e) => toastManager.add({ title: t("admin.textmap.failed", { error: e instanceof Error ? e.message : String(e) }), type: "error" }),
+        onSettled: () => setSent(null),
+    });
+    const i = info.data;
+    const running = status.data?.running ?? false;
+    const percent = sent && sent.total > 0 ? Math.floor((sent.done / sent.total) * 100) : 0;
+    return (
+        <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()} disabled={!i?.configured || upload.isPending || running}>
+                    {upload.isPending ? <Spinner /> : <Upload aria-hidden="true" />}
+                    {t("admin.textmap.upload")}
+                </Button>
+                <input
+                    ref={fileRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="sr-only"
+                    aria-label={t("admin.textmap.upload")}
+                    onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) upload.mutate(file);
+                    }}
+                />
+                {i && !i.configured ? <span className="text-destructive text-xs">{t("admin.textmap.notConfigured")}</span> : null}
+                {i?.configured && i.name && i.uploadedAt !== null ? <span className="text-muted-foreground text-xs">{t("admin.textmap.current", { name: i.name, size: mb(i.size ?? 0), who: i.uploadedBy ?? "—", date: f.date(i.uploadedAt * 1000, { dateStyle: "medium", timeStyle: "short" }) })}</span> : null}
+                {i?.configured && !i.present ? <span className="text-muted-foreground text-xs">{t("admin.textmap.none")}</span> : null}
+            </div>
+            {sent ? (
+                <Progress value={percent} className="max-w-md" aria-label={t("admin.textmap.upload")}>
+                    <span className="text-muted-foreground text-xs">{t("admin.textmap.uploading", { percent, done: mb(sent.done), total: mb(sent.total) })}</span>
+                    <ProgressTrack>
+                        <ProgressIndicator />
+                    </ProgressTrack>
+                </Progress>
+            ) : null}
+            <span className="text-subtle-foreground text-xs">{t("admin.textmap.hint")}</span>
+        </div>
+    );
+}
+
 /** The import and the site texts: what the deploy used to need scripts for. */
 function Service({ t }: { t: T }): React.ReactElement {
     const queryClient = useQueryClient();
@@ -377,6 +469,7 @@ function Service({ t }: { t: T }): React.ReactElement {
                 </div>
                 <span className="text-subtle-foreground text-xs">{t("admin.import.hint")}</span>
             </div>
+            <TextmapUpload t={t} />
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" variant="outline" onClick={() => texts.mutate()} disabled={texts.isPending}>

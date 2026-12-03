@@ -36,7 +36,7 @@ pub async fn request_open(pool: &PgPool, user: Uuid) -> Result<bool, sqlx::Error
     .await
 }
 
-async fn require_admin(state: &AppState, auth: &MaybeAuthUser) -> Result<Member, ApiError> {
+pub(crate) async fn require_admin(state: &AppState, auth: &MaybeAuthUser) -> Result<Member, ApiError> {
     let me = require_member(state, auth).await?;
     if !me.administers() {
         return Err(ApiError::Forbidden);

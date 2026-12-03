@@ -55,6 +55,7 @@ import { Route as TranslatorsBookRouteImport } from './routes/translators_.book'
 import { Route as TranslatorsDevLoginRouteImport } from './routes/translators_.dev-login'
 import { Route as TranslatorsExportRouteImport } from './routes/translators_.export'
 import { Route as TranslatorsProgressRouteImport } from './routes/translators_.progress'
+import { Route as TranslatorsTextmapUploadRouteImport } from './routes/translators_.textmap-upload'
 import { Route as UserIdRouteImport } from './routes/user.$id'
 import { Route as UserLeaderboardRouteImport } from './routes/user.leaderboard'
 import { Route as UserSearchRouteImport } from './routes/user.search'
@@ -308,6 +309,12 @@ const TranslatorsProgressRoute = TranslatorsProgressRouteImport.update({
   path: '/translators/progress',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TranslatorsTextmapUploadRoute =
+  TranslatorsTextmapUploadRouteImport.update({
+    id: '/translators_/textmap-upload',
+    path: '/translators/textmap-upload',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const UserIdRoute = UserIdRouteImport.update({
   id: '/user/$id',
   path: '/user/$id',
@@ -472,6 +479,7 @@ export interface FileRoutesByFullPath {
   '/translators/dev-login': typeof TranslatorsDevLoginRoute
   '/translators/export': typeof TranslatorsExportRoute
   '/translators/progress': typeof TranslatorsProgressRoute
+  '/translators/textmap-upload': typeof TranslatorsTextmapUploadRoute
   '/user/$id': typeof UserIdRoute
   '/user/leaderboard': typeof UserLeaderboardRoute
   '/user/search': typeof UserSearchRoute
@@ -541,6 +549,7 @@ export interface FileRoutesByTo {
   '/translators/dev-login': typeof TranslatorsDevLoginRoute
   '/translators/export': typeof TranslatorsExportRoute
   '/translators/progress': typeof TranslatorsProgressRoute
+  '/translators/textmap-upload': typeof TranslatorsTextmapUploadRoute
   '/user/$id': typeof UserIdRoute
   '/user/leaderboard': typeof UserLeaderboardRoute
   '/user/search': typeof UserSearchRoute
@@ -613,6 +622,7 @@ export interface FileRoutesById {
   '/translators_/dev-login': typeof TranslatorsDevLoginRoute
   '/translators_/export': typeof TranslatorsExportRoute
   '/translators_/progress': typeof TranslatorsProgressRoute
+  '/translators_/textmap-upload': typeof TranslatorsTextmapUploadRoute
   '/user/$id': typeof UserIdRoute
   '/user/leaderboard': typeof UserLeaderboardRoute
   '/user/search': typeof UserSearchRoute
@@ -685,6 +695,7 @@ export interface FileRouteTypes {
     | '/translators/dev-login'
     | '/translators/export'
     | '/translators/progress'
+    | '/translators/textmap-upload'
     | '/user/$id'
     | '/user/leaderboard'
     | '/user/search'
@@ -754,6 +765,7 @@ export interface FileRouteTypes {
     | '/translators/dev-login'
     | '/translators/export'
     | '/translators/progress'
+    | '/translators/textmap-upload'
     | '/user/$id'
     | '/user/leaderboard'
     | '/user/search'
@@ -825,6 +837,7 @@ export interface FileRouteTypes {
     | '/translators_/dev-login'
     | '/translators_/export'
     | '/translators_/progress'
+    | '/translators_/textmap-upload'
     | '/user/$id'
     | '/user/leaderboard'
     | '/user/search'
@@ -896,6 +909,7 @@ export interface RootRouteChildren {
   TranslatorsDevLoginRoute: typeof TranslatorsDevLoginRoute
   TranslatorsExportRoute: typeof TranslatorsExportRoute
   TranslatorsProgressRoute: typeof TranslatorsProgressRoute
+  TranslatorsTextmapUploadRoute: typeof TranslatorsTextmapUploadRoute
   UserIdRoute: typeof UserIdRoute
   UserLeaderboardRoute: typeof UserLeaderboardRoute
   UserSearchRoute: typeof UserSearchRoute
@@ -1230,6 +1244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TranslatorsProgressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/translators_/textmap-upload': {
+      id: '/translators_/textmap-upload'
+      path: '/translators/textmap-upload'
+      fullPath: '/translators/textmap-upload'
+      preLoaderRoute: typeof TranslatorsTextmapUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/user/$id': {
       id: '/user/$id'
       path: '/user/$id'
@@ -1491,6 +1512,7 @@ const rootRouteChildren: RootRouteChildren = {
   TranslatorsDevLoginRoute: TranslatorsDevLoginRoute,
   TranslatorsExportRoute: TranslatorsExportRoute,
   TranslatorsProgressRoute: TranslatorsProgressRoute,
+  TranslatorsTextmapUploadRoute: TranslatorsTextmapUploadRoute,
   UserIdRoute: UserIdRoute,
   UserLeaderboardRoute: UserLeaderboardRoute,
   UserSearchRoute: UserSearchRoute,
