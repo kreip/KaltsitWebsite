@@ -24,12 +24,12 @@ export const TRANSLATORS = {
 
 export type TranslatorSource = keyof typeof TRANSLATORS;
 
-/** A variant's source: a translator's or the machine's. */
-export type VariantSource = TranslatorSource | "ai";
+/** A variant's source: a translator's, the machine's or the old pack's («Старый пак», where the textmap has no translation). */
+export type VariantSource = TranslatorSource | "ai" | "old";
 
 /** Whether a proposal's source is a variant (else my own text). */
 export function isVariantSource(source: string): source is VariantSource {
-    return source === "ai" || isTranslator(source);
+    return source === "ai" || source === "old" || isTranslator(source);
 }
 
 /** The translators' sources, in the order their variants show. */
@@ -46,11 +46,13 @@ export function translatorName(source: TranslatorSource, locale: string): string
 
 /** "from the variant of …", for a proposal that started from a variant (a translator's, the machine's). */
 export function fromWords(source: string, t: T, locale: string): string {
+    if (source === "old") return t("proposal.from.old");
     return isTranslator(source) ? t("proposal.from.translator", { name: translatorName(source, locale) }) : t("proposal.from.ai");
 }
 
 /** The editor's label when it started from a variant. */
 export function editorLabel(source: string, t: T, locale: string): string {
     if (source === "own") return t("editor.label");
+    if (source === "old") return t("editor.label.old");
     return isTranslator(source) ? t("editor.label.translator", { name: translatorName(source, locale) }) : t("editor.label.ai");
 }

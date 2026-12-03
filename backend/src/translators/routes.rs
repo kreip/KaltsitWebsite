@@ -358,6 +358,10 @@ pub async fn mark_glossary(
                 variants.push((name.to_owned(), t.clone()));
             }
         }
+        // The old pack, a variant only where the game shows nothing.
+        if let (None, Some(t)) = (&line.ru_game, &line.ru_old) {
+            variants.push(("old".to_owned(), t.clone()));
+        }
         if let Some(e) = by_key.get(line.edit_key.as_str()) {
             if let Some(a) = &e.approval {
                 variants.push(("approved".to_owned(), a.text.clone()));

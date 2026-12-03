@@ -1349,3 +1349,70 @@ async fn a_rejected_proposal_leaves_the_line_until_rewritten() {
     assert!(rows[0].proposal.rejected_by.is_none());
     drop_db(pool, name).await;
 }
+
+#[tokio::test]
+#[ignore = "creates and drops a database on the local Postgres"]
+async fn the_old_pack_is_a_variant_where_the_textmap_has_no_translation() {
+    let (pool, name) = fresh_db().await;
+    let lead = user(&pool, "lead").await;
+    let a = user(&pool, "anna").await;
+    // The textmap has the line with no translation; the old pack had one.
+    line(&pool, "s1", 1, 0, "Hello.", "Привет.").await;
+    sqlx::query("UPDATE translators.story_lines SET ru_old = ru_game, ru_game = NULL, tm_key = 'k' WHERE line = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // And one the textmap translated: there the old pack is no variant.
+    line(&pool, "s1", 2, 1, "Bye.", "Пока.").await;
+    sqlx::query(
+        "UPDATE translators.story_lines SET ru_old = 'Прощай.', tm_key = 'k2' WHERE line = 2",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let one = db::place_line(&pool, &place("s1", 1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(one.variant("old").map(String::as_str), Some("Привет."));
+    let two = db::place_line(&pool, &place("s1", 2))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(two.variant("old"), None);
+
+    // Approved as it is, and proposed from.
+    db::approve_key(
+        &pool,
+        "Hello.",
+        "old",
+        None,
+        "Привет.",
+        &place("s1", 1),
+        lead,
+    )
+    .await
+    .unwrap();
+    db::upsert_proposal(
+        &pool,
+        "Bye.",
+        &place("s1", 2),
+        "До встречи.",
+        "old",
+        false,
+        None,
+        a,
+    )
+    .await
+    .unwrap();
+    let mut lines = tdb::story_lines(&pool, "en", "s1", true).await.unwrap();
+    let edits = edits::attach(&pool, "s1", &mut lines).await.unwrap().0;
+    assert_eq!(lines[0].ru_old.as_deref(), Some("Привет."));
+    assert_eq!(lines[0].status, "approved");
+    let hello = edits.iter().find(|e| e.edit_key == "Hello.").unwrap();
+    assert_eq!(hello.approval.as_ref().unwrap().variant, "old");
+    let bye = edits.iter().find(|e| e.edit_key == "Bye.").unwrap();
+    assert_eq!(bye.proposals[0].source, "old");
+    drop_db(pool, name).await;
+}

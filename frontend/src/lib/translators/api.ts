@@ -132,7 +132,7 @@ async function send(path: string, method: string, body?: unknown): Promise<Respo
     return res;
 }
 
-export type ProposalSource = "own" | "sova" | "artem" | "ai";
+export type ProposalSource = "own" | "sova" | "artem" | "ai" | "old";
 
 /** Write my proposal for the line's entry (for every place, or for this place only with `context` — outside the story `here` names the place of the game data), or rewrite the one I have; `confirmMany` once the list of places was confirmed. */
 export const createProposalFn = createServerFn({ method: "POST" })
@@ -189,7 +189,7 @@ export function lineHistoryQueryOptions(place: EditPlace) {
 }
 
 /** Agree with a variant of the line's entry or take it back; `proposalId` null = keep as in the game. */
-export type AgreeVariant = "game" | "sova" | "artem" | "ai" | "proposal";
+export type AgreeVariant = "game" | "sova" | "artem" | "ai" | "old" | "proposal";
 
 export const setAgreementFn = createServerFn({ method: "POST" })
     .inputValidator((d: { place: EditPlace; variant: AgreeVariant; proposalId: number | null; agree: boolean }) => d)

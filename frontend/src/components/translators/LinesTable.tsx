@@ -236,11 +236,13 @@ export function analyse(line: TranslatorLine, edits: KeyEdits | undefined, place
     for (const p of proposalsAt(edits, place)) add(`proposal:${p.id}`, p.text, p.agreements.length, p.context ? (isForRow(p, here) ? "here" : "elsewhere") : "all");
     for (const source of TRANSLATOR_SOURCES) add(source, translatorText(line, source));
     add("ai", aiText(line));
+    add("old", oldText(line));
     add("game", line.ruGame);
     if (edits?.approval) checks.set("approved", checkVariant(edits.approval.text, "approved", line, neighbours));
     // Counted as the folded row shows it: the text the line stands with.
     const settled = settledText(edits, place, here);
-    const shown = checks.get(settled ? settled.variant : "game");
+    // The old pack stands in for the game's text the textmap has not got.
+    const shown = checks.get(settled ? settled.variant : line.ruGame ? "game" : "old");
     const glossaryMissing = line.terms.some((term) => term.found === false);
     return { checks, recommended: line.editable ? recommend(candidates, settled !== null, rule) : null, problems: lineProblems(shown, settled !== null, glossaryMissing, checks) };
 }
@@ -290,6 +292,11 @@ function missingWord(line: TranslatorLine, t: T): string {
     return line.tmKey ? t("ru.noTextmap") : t("ru.missing");
 }
 
+/** The old pack's Russian as a variant («Старый пак»): only where the game shows nothing (the textmap has no translation). */
+export function oldText(line: TranslatorLine): string | null {
+    return line.ruGame ? null : (line.ruOld ?? null);
+}
+
 export function RuCell(props: IRuCellProps): React.ReactElement {
     const gameOnly = useContext(GameOnly);
     const all = useContext(OpenAll);
@@ -316,6 +323,8 @@ function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, her
     const settled = settledText(edits, place, here);
     const check = analysis.checks.get(settled ? settled.variant : "game");
     const text = settled?.text ?? line.ruGame;
+    const old = settled ? null : oldText(line);
+    const oldCheck = analysis.checks.get("old");
     return (
         <div className="flex flex-col gap-0.5" data-sel="ru">
             <div>
@@ -323,6 +332,7 @@ function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, her
                 {check ? <Marks check={check} recommended={false} skipGlossary t={t} /> : null}
                 {line.editable ? null : <SystemChecked t={t} />}
             </div>
+            {old ? <InlineVariant tone={TONE.dict} label={t("hints.old")} text={old} nickname={nickname} marks={oldCheck ? <Marks check={oldCheck} recommended={false} t={t} /> : null} /> : null}
             <Terms terms={line.terms} onlyMissing t={t} />
         </div>
     );
@@ -369,6 +379,7 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
     const proposalCount = proposalsAt(edits, place).length;
     // The machine's variant, unless it is the game's text again.
     const ai = aiText(line);
+    const old = oldText(line);
     // Approved: only the approved text (the game's old one and the proposals are in the history).
     const settled = settledText(edits, place, here);
     const shown = useContext(ActionsShown);
@@ -417,6 +428,13 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
                     {shown ? actions : null}
                 </>
             )}
+            {/* The old pack where the textmap has no translation: approve it, or propose from it. */}
+            {old && !settled ? (
+                <>
+                    <InlineVariant tone={TONE.dict} label={t("hints.old")} text={old} nickname={nickname} marks={marks("old")} actions={variantActions("old", old)} />
+                    <VariantNotes {...notes} variant="old" />
+                </>
+            ) : null}
             {showDiff && line.ruGame && line.ruGameBefore && line.ruGameChangedAt !== null ? (
                 <Toned tone={TONE.remark} label={t("diff.gameChanged", { date: f.date(line.ruGameChangedAt * 1000, { dateStyle: "medium" }) })}>
                     <TextDiff before={line.ruGameBefore} after={line.ruGame} labels={diffLabels(t)} nickname={nickname} />

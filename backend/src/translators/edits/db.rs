@@ -32,15 +32,19 @@ pub struct PlaceLine {
     /// The second translator's variant (`translatorVariants.ts`: Артём).
     pub artem: Option<String>,
     pub ai: Option<String>,
+    /// The old pack's Russian («Старый пак»): a variant while the textmap has no translation.
+    pub old: Option<String>,
 }
 
 impl PlaceLine {
-    /// A translator's or the machine's variant by its source name (`sova`, `artem`, `ai`).
+    /// A translator's, the machine's or the old pack's variant by its source name (`sova`, `artem`, `ai`, `old`).
     pub fn variant(&self, name: &str) -> Option<&String> {
         match name {
             "sova" => self.sova.as_ref(),
             "artem" => self.artem.as_ref(),
             "ai" => self.ai.as_ref(),
+            // Only where the game shows nothing: else the game's text is the one to approve.
+            "old" => self.old.as_ref().filter(|_| self.ru_game.is_none()),
             _ => None,
         }
     }
@@ -54,21 +58,22 @@ pub async fn place_line(pool: &PgPool, p: &EditPlace) -> Result<Option<PlaceLine
         };
         // A long entry is named by its md5 (`EditPlace::text_by_md5`), else by its English.
         let sql = if EditPlace::md5_of(key).is_some() {
-            "SELECT edit_key, ru FROM translators.texts WHERE server = $1 AND md5(edit_key) = $2"
+            "SELECT edit_key, ru, ru_old FROM translators.texts WHERE server = $1 AND md5(edit_key) = $2"
         } else {
-            "SELECT edit_key, ru FROM translators.texts WHERE server = $1 AND edit_key = $2"
+            "SELECT edit_key, ru, ru_old FROM translators.texts WHERE server = $1 AND edit_key = $2"
         };
-        let row: Option<(String, Option<String>)> = sqlx::query_as(sql)
+        let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(sql)
             .bind(SERVER)
             .bind(EditPlace::md5_of(key).unwrap_or(key))
             .fetch_optional(pool)
             .await?;
-        return Ok(row.map(|(edit_key, ru_game)| PlaceLine {
+        return Ok(row.map(|(edit_key, ru_game, old)| PlaceLine {
             edit_key,
             ru_game,
             sova: None,
             artem: None,
             ai: None,
+            old,
         }));
     }
     #[allow(clippy::type_complexity)]
@@ -78,8 +83,9 @@ pub async fn place_line(pool: &PgPool, p: &EditPlace) -> Result<Option<PlaceLine
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     )> = sqlx::query_as(
-        "SELECT edit_key, ru_game, sova, artem, ai FROM translators.story_lines
+        "SELECT edit_key, ru_game, sova, artem, ai, ru_old FROM translators.story_lines
          WHERE server = $1 AND story_id = $2 AND line = $3 AND part = $4",
     )
     .bind(SERVER)
@@ -88,13 +94,16 @@ pub async fn place_line(pool: &PgPool, p: &EditPlace) -> Result<Option<PlaceLine
     .bind(p.part)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|(edit_key, ru_game, sova, artem, ai)| PlaceLine {
-        edit_key,
-        ru_game,
-        sova,
-        artem,
-        ai,
-    }))
+    Ok(
+        row.map(|(edit_key, ru_game, sova, artem, ai, old)| PlaceLine {
+            edit_key,
+            ru_game,
+            sova,
+            artem,
+            ai,
+            old,
+        }),
+    )
 }
 
 /// The game's Russian for a key (the same at every place).
@@ -353,7 +362,7 @@ async fn all_votes(pool: &PgPool, keys: &[String]) -> Result<(Votes, PlaceVotes)
     for r in rows {
         let who = person(r.user_id, r.name);
         match (r.variant.as_str(), r.story_id, r.line, r.part) {
-            ("sova" | "artem" | "ai", Some(story), Some(line), Some(part)) => places
+            ("sova" | "artem" | "ai" | "old", Some(story), Some(line), Some(part)) => places
                 .entry((r.edit_key, r.variant, (story, line, part)))
                 .or_default()
                 .push(who),

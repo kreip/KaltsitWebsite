@@ -188,6 +188,10 @@ export const messages = {
         description: "Label of a translator's variant of a line: the author's name (Sova).",
     },
     "hints.ai": { text: "Machine translation", description: "Label of the machine translation of a line." },
+    "hints.old": {
+        text: "Old pack",
+        description: "Label of the old dictionaries' Russian of a line the textmap has with no translation: a variant to approve or propose from.",
+    },
     "hints.dict": {
         text: "Dictionary (overridden by the plugin)",
         description: "Label of the dictionary's own Russian when the plugin shows a different one.",
@@ -344,6 +348,10 @@ export const messages = {
         text: "from {name}'s variant",
         description: "Marks a proposal that started from a translator's variant; {name} is the translator.",
     },
+    "proposal.from.old": {
+        text: "from the old pack",
+        description: "Marks a proposal that started from the old pack's Russian.",
+    },
     "proposal.from.ai": {
         text: "from machine translation",
         description: "Marks a proposal that started from the AI's translation.",
@@ -423,6 +431,10 @@ export const messages = {
     "editor.label.translator": {
         text: "My translation, from {name}'s variant",
         description: "Label of the editor when it started from a translator's variant; {name} is the translator.",
+    },
+    "editor.label.old": {
+        text: "My translation, from the old pack",
+        description: "Label of the editor when it started from the old pack's Russian.",
     },
     "editor.label.ai": {
         text: "My translation, from machine translation",
@@ -2554,6 +2566,10 @@ export const messages = {
     "approved.headVariant": {
         text: "Approved: the variant by {name}",
         description: "Head of the approved block: a proposal or a translator's variant, by its author.",
+    },
+    "approved.headOld": {
+        text: "Approved: the old pack",
+        description: "Head of the approved block when the old pack's Russian was approved.",
     },
     "approved.headAi": {
         text: "Approved: the machine translation",

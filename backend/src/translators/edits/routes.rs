@@ -109,9 +109,12 @@ pub async fn create_proposal(
     Json(input): Json<ProposalInput>,
 ) -> Result<Json<EditCreated>, ApiError> {
     let me = require_member(&state, &auth).await?;
-    if !matches!(input.source.as_str(), "own" | "sova" | "artem" | "ai") {
+    if !matches!(
+        input.source.as_str(),
+        "own" | "sova" | "artem" | "ai" | "old"
+    ) {
         return Err(ApiError::BadRequest(
-            "source: own, sova, artem or ai".into(),
+            "source: own, sova, artem, ai or old".into(),
         ));
     }
     let line = editable_place(&state, &input.place).await?;
@@ -343,7 +346,7 @@ pub async fn set_agreement(
             }
             (None, None, None)
         }
-        "sova" | "artem" | "ai" => {
+        "sova" | "artem" | "ai" | "old" => {
             let text = line.variant(&variant).cloned();
             if text.is_none() {
                 return Err(ApiError::BadRequest("this line has no such variant".into()));
@@ -418,7 +421,7 @@ pub async fn create_comment(
     let variant_text = match (input.variant.as_deref(), input.proposal_id) {
         (None, _) => None,
         (Some("game"), _) => line.ru_game.clone(),
-        (Some(v @ ("sova" | "artem" | "ai")), _) => line.variant(v).cloned(),
+        (Some(v @ ("sova" | "artem" | "ai" | "old")), _) => line.variant(v).cloned(),
         (Some("proposal"), Some(id)) => {
             let (key, _, text, _, _) = db::proposal_owner(&state.db, id)
                 .await?
@@ -797,7 +800,7 @@ async fn apply_approval(
     }
     let text = match input.variant.as_str() {
         "game" => line.ru_game.clone(),
-        v @ ("sova" | "artem" | "ai") => line.variant(v).cloned(),
+        v @ ("sova" | "artem" | "ai" | "old") => line.variant(v).cloned(),
         _ => {
             return Err(ApiError::BadRequest(
                 "variant: game, sova, ai or proposal".into(),

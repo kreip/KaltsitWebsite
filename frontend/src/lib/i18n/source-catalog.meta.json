@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-03T18:46:59.454Z",
+    "generatedAt": "2026-12-03T19:19:04.330Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -54936,6 +54936,13 @@
             "placeholders": []
         },
         {
+            "key": "translators.approved.headOld",
+            "namespace": "translators",
+            "source_text": "Approved: the old pack",
+            "description": "Head of the approved block when the old pack's Russian was approved.",
+            "placeholders": []
+        },
+        {
             "key": "translators.approved.headProposal",
             "namespace": "translators",
             "source_text": "Approved: a proposal",
@@ -56368,6 +56375,13 @@
             "placeholders": []
         },
         {
+            "key": "translators.editor.label.old",
+            "namespace": "translators",
+            "source_text": "My translation, from the old pack",
+            "description": "Label of the editor when it started from the old pack's Russian.",
+            "placeholders": []
+        },
+        {
             "key": "translators.editor.label.translator",
             "namespace": "translators",
             "source_text": "My translation, from {name}'s variant",
@@ -57426,6 +57440,13 @@
             "placeholders": []
         },
         {
+            "key": "translators.hints.old",
+            "namespace": "translators",
+            "source_text": "Old pack",
+            "description": "Label of the old dictionaries' Russian of a line the textmap has with no translation: a variant to approve or propose from.",
+            "placeholders": []
+        },
+        {
             "key": "translators.hints.translator",
             "namespace": "translators",
             "source_text": "{name}",
@@ -58263,6 +58284,13 @@
             "namespace": "translators",
             "source_text": "from the review kit",
             "description": "Marks a proposal that came from the review kit's reports (reserved).",
+            "placeholders": []
+        },
+        {
+            "key": "translators.proposal.from.old",
+            "namespace": "translators",
+            "source_text": "from the old pack",
+            "description": "Marks a proposal that started from the old pack's Russian.",
             "placeholders": []
         },
         {

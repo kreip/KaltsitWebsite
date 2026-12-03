@@ -552,11 +552,13 @@ export function ApprovedVariant({ edits, place, me, nickname, marks, compareWith
             ? t("approved.headGame")
             : a.variant === "ai"
               ? t("approved.headAi")
-              : a.variant === "proposal"
-                ? author
-                    ? t("approved.headVariant", { name: author })
-                    : t("approved.headProposal")
-                : t("approved.headVariant", { name: translatorName(a.variant as (typeof TRANSLATOR_SOURCES)[number], locale) });
+              : a.variant === "old"
+                ? t("approved.headOld")
+                : a.variant === "proposal"
+                  ? author
+                      ? t("approved.headVariant", { name: author })
+                      : t("approved.headProposal")
+                  : t("approved.headVariant", { name: translatorName(a.variant as (typeof TRANSLATOR_SOURCES)[number], locale) });
     // A proposal written (or rewritten) after the approval.
     const newer = proposalsAt(edits, place).some((p) => p.id !== a.proposalId && (p.editedAt ?? p.createdAt) > a.at);
     return (
