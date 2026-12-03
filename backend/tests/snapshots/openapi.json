@@ -13703,6 +13703,54 @@
         ]
       }
     },
+    "/api/translators/approvals/old-pack": {
+      "post": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "The entries «Утвердить старый пак…» offers in some stories (one, or a\nchapter's) or a game section: the textmap has them with no translation and\nthe old pack had one; not approved yet, and translated by the textmap\nnowhere else (an approval holds for every place of the entry). Each with\nits errors: the page unticks those and the ones with proposals. A\ntranslator or an admin; approved through `POST /translators/approvals/batch`\nwith the variant `old`.",
+        "operationId": "old_pack_lines",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entries, one per entry, in story order (then the section's).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldPackLines"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/translators/characters": {
       "get": {
         "tags": [
@@ -31361,6 +31409,72 @@
           "formula",
           "normalAttack"
         ]
+      },
+      "OldPackLine": {
+        "type": "object",
+        "description": "One entry «Утвердить старый пак…» offers: the textmap has no translation, the old pack had one.",
+        "required": [
+          "place",
+          "ord",
+          "en",
+          "ru",
+          "problems",
+          "hasProposals"
+        ],
+        "properties": {
+          "at": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TextAt",
+                "description": "A text outside the story: its first place in the section, in words on the page."
+              }
+            ]
+          },
+          "en": {
+            "type": "string"
+          },
+          "hasProposals": {
+            "type": "boolean",
+            "description": "Someone proposed a translation of it: unticked at first too."
+          },
+          "ord": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The story line's number in its story, from 0 (0 for a text)."
+          },
+          "place": {
+            "$ref": "#/components/schemas/EditPlace",
+            "description": "Its first story line in the chosen stories, else the text's place (`@text`)."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its errors (`texts/problems.rs`: glossary, brokenTag, nickname, newlines): such a line is unticked at first."
+          },
+          "ru": {
+            "type": "string",
+            "description": "The old pack's Russian."
+          }
+        }
+      },
+      "OldPackLines": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OldPackLine"
+            }
+          }
+        }
       },
       "OpStage": {
         "type": "object",

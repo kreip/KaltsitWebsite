@@ -32,6 +32,7 @@ import { cn } from "#/lib/utils";
 import type { ObjectLine } from "#/types/generated/ObjectLine";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
 import { ApproveMatching } from "./ApproveMatching";
+import { ApproveOldPack } from "./ApproveOldPack";
 import { hasError, type ProblemKind, type RecommendRule } from "./checks";
 import { Hint } from "./Hint";
 import { type EditorState, isLead, StatusDot } from "./LineEdits";
@@ -445,6 +446,7 @@ function Cards({ section, search, onSearch, lead, t }: ICardsProps): React.React
                     </div>
                     <ViewMenu search={search} onSearch={onSearch} />
                     {me.data && isLead(me.data) ? <ApproveMatching scopes={[{ label: section, scope: { storyIds: [], section } }]} nickname={me.data.nickname ?? t("nickname.fallback")} t={t} /> : null}
+                    {me.data && isLead(me.data) ? <ApproveOldPack scopes={[{ label: section, scope: { storyIds: [], section } }]} nickname={me.data.nickname ?? t("nickname.fallback")} t={t} /> : null}
                 </div>
             )}
             {item && me.data ? (

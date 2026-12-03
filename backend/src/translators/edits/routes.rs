@@ -1011,6 +1011,154 @@ pub async fn matching_lines(
     Ok(Json(super::dto::MatchingLines { lines }))
 }
 
+/// The entries «Утвердить старый пак…» offers in some stories (one, or a
+/// chapter's) or a game section: the textmap has them with no translation and
+/// the old pack had one; not approved yet, and translated by the textmap
+/// nowhere else (an approval holds for every place of the entry). Each with
+/// its errors: the page unticks those and the ones with proposals. A
+/// translator or an admin; approved through `POST /translators/approvals/batch`
+/// with the variant `old`.
+#[utoipa::path(
+    post,
+    path = "/translators/approvals/old-pack",
+    tag = "translators",
+    security(("bearer_auth" = [])),
+    request_body = super::dto::MatchingInput,
+    responses(
+        (status = 200, description = "The entries, one per entry, in story order (then the section's).", body = super::dto::OldPackLines),
+        (status = 400, response = crate::app::openapi::responses::BadRequest),
+        (status = 401, response = crate::app::openapi::responses::Unauthorized),
+        (status = 403, response = crate::app::openapi::responses::Forbidden),
+        (status = 500, response = crate::app::openapi::responses::InternalError)
+    )
+)]
+pub async fn old_pack_lines(
+    State(state): State<AppState>,
+    auth: MaybeAuthUser,
+    Json(input): Json<super::dto::MatchingInput>,
+) -> Result<Json<super::dto::OldPackLines>, ApiError> {
+    use crate::translators::glossary::{self, matcher::Finder};
+    use crate::translators::texts::{dto::TextAt, problems};
+    let me = require_member(&state, &auth).await?;
+    if !me.leads() {
+        return Err(ApiError::Forbidden);
+    }
+    if input.story_ids.len() > 2_000 {
+        return Err(ApiError::BadRequest("at most 2000 stories".into()));
+    }
+    const NOT_APPROVED: &str = "NOT EXISTS (SELECT 1 FROM translators.approvals a
+                                WHERE a.edit_key = {k} AND a.outdated_at IS NULL)";
+    const PROPOSED: &str = "EXISTS (SELECT 1 FROM translators.proposals p
+                            WHERE p.edit_key = {k} AND p.deleted_at IS NULL
+                              AND p.rejected_at IS NULL AND p.outdated_at IS NULL)";
+    let story: Vec<(String, i32, i16, i32, String, String, bool)> = if input.story_ids.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(&format!(
+            "SELECT * FROM (
+                 SELECT DISTINCT ON (s.edit_key) s.story_id, s.line, s.part, s.ord, s.en, s.ru_old, {proposed}
+                 FROM translators.story_lines s
+                 WHERE s.server = $1 AND s.story_id = ANY($2) AND s.lettered AND s.tm_key IS NOT NULL
+                   AND s.ru_game IS NULL AND s.ru_old IS NOT NULL AND {not_approved}
+                   AND NOT EXISTS (SELECT 1 FROM translators.story_lines o
+                                   WHERE o.server = s.server AND o.edit_key = s.edit_key AND o.ru_game IS NOT NULL)
+                 ORDER BY s.edit_key, s.story_id, s.ord
+             ) x ORDER BY story_id, ord",
+            proposed = PROPOSED.replace("{k}", "s.edit_key"),
+            not_approved = NOT_APPROVED.replace("{k}", "s.edit_key"),
+        ))
+        .bind(crate::translators::SERVER)
+        .bind(&input.story_ids)
+        .persistent(false)
+        .fetch_all(&state.db)
+        .await?
+    };
+    #[allow(clippy::type_complexity)]
+    let texts: Vec<(String, String, String, String, bool, String, String, String, String, i16, String)> =
+        match input.section.as_deref() {
+            None | Some("") => Vec::new(),
+            Some(section) => {
+                sqlx::query_as(&format!(
+                    "SELECT t.edit_key, md5(t.edit_key), t.en, t.ru_old, {proposed},
+                            p.section, p.object_id, p.object_en, p.field, p.idx, p.note
+                     FROM translators.texts t
+                     JOIN LATERAL (SELECT * FROM translators.text_places p
+                                   WHERE p.server = t.server AND p.edit_key = t.edit_key AND p.section = $2
+                                   ORDER BY p.object_id, p.ord LIMIT 1) p ON TRUE
+                     WHERE t.server = $1 AND t.lettered AND t.tm_entries > 0 AND t.ru IS NULL
+                       AND t.ru_old IS NOT NULL AND {not_approved}
+                     ORDER BY p.object_en, p.object_id, p.ord",
+                    proposed = PROPOSED.replace("{k}", "t.edit_key"),
+                    not_approved = NOT_APPROVED.replace("{k}", "t.edit_key"),
+                ))
+                .bind(crate::translators::SERVER)
+                .bind(section)
+                .persistent(false)
+                .fetch_all(&state.db)
+                .await?
+            }
+        };
+    let stored = glossary::load(&state.db).await?;
+    let lines = tokio::task::spawn_blocking(move || {
+        let terms: Vec<_> = stored.iter().map(glossary::StoredTerm::as_term).collect();
+        let finder = (!terms.is_empty()).then(|| Finder::new(&terms));
+        let errors = |en: &str, ru: &str| -> Vec<String> {
+            problems::problems(en, ru, finder.as_ref().map(|f| (f, terms.as_slice())))
+                .into_iter()
+                .filter(|p| !problems::NOT_ERRORS.contains(p))
+                .map(str::to_owned)
+                .collect()
+        };
+        let mut out: Vec<super::dto::OldPackLine> = story
+            .into_iter()
+            .map(
+                |(story_id, line, part, ord, en, ru, has_proposals)| super::dto::OldPackLine {
+                    problems: errors(&en, &ru),
+                    place: EditPlace {
+                        story_id,
+                        line,
+                        part,
+                        edit_key: None,
+                    },
+                    ord,
+                    at: None,
+                    en,
+                    ru,
+                    has_proposals,
+                },
+            )
+            .collect();
+        out.extend(texts.into_iter().map(
+            |(key, md5, en, ru, has_proposals, section, object_id, object_en, field, idx, note)| {
+                super::dto::OldPackLine {
+                    problems: errors(&en, &ru),
+                    place: EditPlace::text_by_md5(&key, &md5),
+                    ord: 0,
+                    at: Some(TextAt {
+                        section,
+                        story_id: None,
+                        line: None,
+                        part: None,
+                        ord: None,
+                        object_id: Some(object_id),
+                        object_en: Some(object_en),
+                        field: Some(field),
+                        idx: Some(idx),
+                        note,
+                    }),
+                    en,
+                    ru,
+                    has_proposals,
+                }
+            },
+        ));
+        out
+    })
+    .await
+    .map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
+    Ok(Json(super::dto::OldPackLines { lines }))
+}
+
 /// The longest reason of a rejection, in characters.
 const MAX_REASON: usize = 1_000;
 

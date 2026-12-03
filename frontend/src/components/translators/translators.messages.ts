@@ -2931,6 +2931,25 @@ export const messages = {
         text: "checked (by the system)",
         description: "Beside a line with no letter («.....», «—», a number): nothing to translate, it counts as checked.",
     },
+    "oldPack.button": { text: "Approve the old pack…", description: "Button: approve the old pack's Russian of the lines the textmap has with no translation, in a batch." },
+    "oldPack.title": {
+        text: "{count, plural, one {# line} other {# lines}}: no translation in the textmap, the old pack has one",
+        description: "Title of the dialog approving the old pack in a batch; {count} is how many lines it offers.",
+    },
+    "oldPack.hint": {
+        text: "The old pack's Russian is approved as it is (checked; it stays out of the export: the pack has it). Lines with errors and lines someone proposed a translation of are unticked.",
+        description: "Explanation in the dialog approving the old pack in a batch.",
+    },
+    "oldPack.none": { text: "No such lines.", description: "The dialog approving the old pack found nothing to offer." },
+    "oldPack.left": {
+        text: "{count, plural, =0 {Every line is ticked.} one {# line with an error or a proposal is unticked.} other {# lines with errors or proposals are unticked.}}",
+        description: "Over the list of the dialog approving the old pack: how many lines start unticked.",
+    },
+    "oldPack.tickAll": { text: "Tick all", description: "Button in the dialog approving the old pack: tick every line." },
+    "oldPack.untickAll": { text: "Untick all", description: "Button in the dialog approving the old pack: untick every line." },
+    "oldPack.tick": { text: "Approve this line", description: "Accessible name of a line's tick in the dialog approving the old pack." },
+    "oldPack.table": { text: "Lines whose old pack text will be approved", description: "Accessible name of the table in the dialog approving the old pack." },
+    "oldPack.proposed": { text: "has proposals", description: "Badge of a line in the dialog approving the old pack: someone proposed a translation of it." },
     "matching.button": {
         text: "Approve lines matching the game…",
         description: "Button (translators): approve as in the game every line whose variants all equal the game's text.",

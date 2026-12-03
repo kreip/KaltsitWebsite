@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-03T19:19:04.330Z",
+    "generatedAt": "2026-12-03T19:32:13.354Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -57893,6 +57893,80 @@
             "namespace": "translators",
             "source_text": "Add note",
             "description": "Button saving a translator's note.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.button",
+            "namespace": "translators",
+            "source_text": "Approve the old pack…",
+            "description": "Button: approve the old pack's Russian of the lines the textmap has with no translation, in a batch.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.hint",
+            "namespace": "translators",
+            "source_text": "The old pack's Russian is approved as it is (checked; it stays out of the export: the pack has it). Lines with errors and lines someone proposed a translation of are unticked.",
+            "description": "Explanation in the dialog approving the old pack in a batch.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.left",
+            "namespace": "translators",
+            "source_text": "{count, plural, =0 {Every line is ticked.} one {# line with an error or a proposal is unticked.} other {# lines with errors or proposals are unticked.}}",
+            "description": "Over the list of the dialog approving the old pack: how many lines start unticked.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.oldPack.none",
+            "namespace": "translators",
+            "source_text": "No such lines.",
+            "description": "The dialog approving the old pack found nothing to offer.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.proposed",
+            "namespace": "translators",
+            "source_text": "has proposals",
+            "description": "Badge of a line in the dialog approving the old pack: someone proposed a translation of it.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.table",
+            "namespace": "translators",
+            "source_text": "Lines whose old pack text will be approved",
+            "description": "Accessible name of the table in the dialog approving the old pack.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.tick",
+            "namespace": "translators",
+            "source_text": "Approve this line",
+            "description": "Accessible name of a line's tick in the dialog approving the old pack.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.tickAll",
+            "namespace": "translators",
+            "source_text": "Tick all",
+            "description": "Button in the dialog approving the old pack: tick every line.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.oldPack.title",
+            "namespace": "translators",
+            "source_text": "{count, plural, one {# line} other {# lines}}: no translation in the textmap, the old pack has one",
+            "description": "Title of the dialog approving the old pack in a batch; {count} is how many lines it offers.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.oldPack.untickAll",
+            "namespace": "translators",
+            "source_text": "Untick all",
+            "description": "Button in the dialog approving the old pack: untick every line.",
             "placeholders": []
         },
         {

@@ -39,6 +39,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::set_approval))
         .routes(routes!(routes::approve_batch))
         .routes(routes!(routes::matching_lines))
+        .routes(routes!(routes::old_pack_lines))
         .routes(routes!(routes::decide_proposals))
 }
 

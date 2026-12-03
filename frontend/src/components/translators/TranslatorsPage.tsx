@@ -43,6 +43,7 @@ import type { TmOnlyStory } from "#/types/generated/TmOnlyStory";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
 import { AdminTab } from "./AdminTab";
 import { ApproveMatching } from "./ApproveMatching";
+import { ApproveOldPack } from "./ApproveOldPack";
 import { GlossaryTab } from "./GlossaryTab";
 import { isAdmin, isLead, TONE, Toned, useEditMutation } from "./LineEdits";
 import { LinesTable } from "./LinesTable";
@@ -419,6 +420,18 @@ function StoryTab({ search, onSearch }: ISearchProps): React.ReactElement {
 
                     {group && me.data && isLead(me.data) ? (
                         <ApproveMatching scopes={[...(story ? [{ label: t("matching.story"), scope: { storyIds: [story.id], section: null } }] : []), { label: t("matching.chapter"), scope: { storyIds: group.stories.map((s) => s.id), section: null } }]} nickname={me.data.nickname ?? t("nickname.fallback")} t={t} />
+                    ) : null}
+
+                    {/* The old pack where the textmap has no translation: this story or the whole chapter (a library's, or the textmap's own). */}
+                    {(group || tmGroup) && me.data && isLead(me.data) ? (
+                        <ApproveOldPack
+                            scopes={[
+                                ...(story || tmStory ? [{ label: t("matching.story"), scope: { storyIds: [story?.id ?? tmStory?.storyId ?? ""], section: null } }] : []),
+                                { label: t("matching.chapter"), scope: { storyIds: group ? group.stories.map((s) => s.id) : (tmGroup ?? []).map((s) => s.storyId), section: null } },
+                            ]}
+                            nickname={me.data.nickname ?? t("nickname.fallback")}
+                            t={t}
+                        />
                     ) : null}
 
                     {story && group ? (

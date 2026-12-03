@@ -611,6 +611,33 @@ pub struct MatchingLine {
     pub ru: String,
 }
 
+/// One entry «Утвердить старый пак…» offers: the textmap has no translation, the old pack had one.
+#[derive(Debug, Serialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OldPackLine {
+    /// Its first story line in the chosen stories, else the text's place (`@text`).
+    pub place: EditPlace,
+    /// The story line's number in its story, from 0 (0 for a text).
+    pub ord: i32,
+    /// A text outside the story: its first place in the section, in words on the page.
+    pub at: Option<crate::translators::texts::dto::TextAt>,
+    pub en: String,
+    /// The old pack's Russian.
+    pub ru: String,
+    /// Its errors (`texts/problems.rs`: glossary, brokenTag, nickname, newlines): such a line is unticked at first.
+    pub problems: Vec<String>,
+    /// Someone proposed a translation of it: unticked at first too.
+    pub has_proposals: bool,
+}
+
+#[derive(Debug, Serialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OldPackLines {
+    pub lines: Vec<OldPackLine>,
+}
+
 /// The entries "Approve every line whose variants equal the game's text" would
 /// approve (as in the game), one per entry.
 #[derive(Debug, Serialize, TS, ToSchema)]

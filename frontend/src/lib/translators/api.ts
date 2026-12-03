@@ -37,6 +37,7 @@ import type { MatchingLines } from "#/types/generated/MatchingLines";
 import type { MemberRow } from "#/types/generated/MemberRow";
 import type { NameRu } from "#/types/generated/NameRu";
 import type { ObjectLines } from "#/types/generated/ObjectLines";
+import type { OldPackLines } from "#/types/generated/OldPackLines";
 import type { ProposalVersion } from "#/types/generated/ProposalVersion";
 import type { Release } from "#/types/generated/Release";
 import type { SearchLines } from "#/types/generated/SearchLines";
@@ -231,6 +232,14 @@ export const matchingLinesFn = createServerFn({ method: "POST" })
     .handler(async ({ data }): Promise<MatchingLines> => {
         const res = await send("/translators/approvals/matching", "POST", data);
         return (await res.json()) as MatchingLines;
+    });
+
+/** The lines «Утвердить старый пак…» offers: the textmap has no translation, the old pack had one. */
+export const oldPackLinesFn = createServerFn({ method: "POST" })
+    .inputValidator((d: { storyIds: string[]; section: string | null }) => d)
+    .handler(async ({ data }): Promise<OldPackLines> => {
+        const res = await send("/translators/approvals/old-pack", "POST", data);
+        return (await res.json()) as OldPackLines;
     });
 
 export type ExportMode = "approved" | "review";
