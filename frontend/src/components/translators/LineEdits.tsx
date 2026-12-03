@@ -796,7 +796,7 @@ export function PlacesList({ place, nickname, compact = false, t }: { place: Edi
                         return (
                             <li key={`${p.section}-${p.objectId}-${p.field}-${p.idx}`} className="flex flex-col gap-0.5 border-s-2 ps-2">
                                 <span className={compact ? undefined : "font-medium"}>
-                                    <GamePlace section={p.section} objectId={p.objectId} objectEn={p.objectEn} field={p.field} idx={p.idx} editKey={editKey} t={t} />
+                                    <GamePlace section={p.section} objectId={p.objectId} objectEn={p.objectEn} field={p.field} idx={p.idx} note={p.note ?? ""} editKey={editKey} t={t} />
                                 </span>
                             </li>
                         );
@@ -870,7 +870,7 @@ export function PlacesPreview({ place, after, nickname, newTab = false, t }: { p
                                     <TableCell className="py-1.5 align-top text-subtle-foreground tabular-nums">{i + 1}</TableCell>
                                     <TableCell className={prose}>
                                         {!story ? (
-                                            <GamePlace section={p.section} objectId={p.objectId} objectEn={p.objectEn} field={p.field} idx={p.idx} editKey={editKey} newTab={newTab} t={t} />
+                                            <GamePlace section={p.section} objectId={p.objectId} objectEn={p.objectEn} field={p.field} idx={p.idx} note={p.note ?? ""} editKey={editKey} newTab={newTab} t={t} />
                                         ) : n ? (
                                             <Link to="/translators" search={{ group: n.groupId, story: p.storyId }} hash={`n-${p.ord + 1}`} className="underline-offset-4 hover:underline" {...(newTab ? { target: "_blank", rel: "noreferrer" } : {})}>
                                                 {t("places.item", { group: n.group, story: n.story, n: p.ord + 1 })}

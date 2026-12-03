@@ -40,4 +40,8 @@ export type KeyPlace = {
     en: string | null;
     ruGame: string | null;
     cn: string | null;
+    /**
+     * What tells a game data place from others at its field (`TextAt.note`; a textmap place: the rest of its key).
+     */
+    note: string | null;
 };

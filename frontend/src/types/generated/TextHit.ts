@@ -10,9 +10,13 @@ export type TextHit = { id: number,
  */
 editKey: string, en: string, 
 /**
- * The Russian the game shows now.
+ * The Russian the game shows now (the textmap's, when it has the text).
  */
 ru: string | null, 
+/**
+ * The old pack's Russian, where the textmap gave the game's («Старый пак»).
+ */
+ruOld: string | null, 
 /**
  * The dictionary file holding it, or `plugin:<role>`.
  */

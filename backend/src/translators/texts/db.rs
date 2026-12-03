@@ -270,6 +270,7 @@ struct HitRow {
     key_md5: String,
     en: String,
     ru: Option<String>,
+    ru_old: Option<String>,
     file: Option<String>,
     plugin_role: Option<String>,
     ru_plugin: Option<String>,
@@ -341,7 +342,7 @@ pub async fn search(
     // The page is cut first and the states are read for its rows only, so the scan may run in parallel.
     let mut page: QueryBuilder<Postgres> = QueryBuilder::new(format!(
         "SELECT t.*, CASE WHEN {APPROVED} THEN 'approved' WHEN {PROPOSED} THEN 'proposed' ELSE 'unchecked' END AS status
-         FROM (SELECT t.id, t.edit_key, md5(t.edit_key) AS key_md5, t.en, t.ru, t.file, t.plugin_role,
+         FROM (SELECT t.id, t.edit_key, md5(t.edit_key) AS key_md5, t.en, t.ru, t.ru_old, t.file, t.plugin_role,
                       t.ru_plugin, t.sections, t.places, t.lettered, "
     ));
     if folded.is_empty() {
@@ -370,7 +371,23 @@ pub async fn search(
     let keys: Vec<String> = rows.iter().map(|r| r.edit_key.clone()).collect();
     let mut at: HashMap<String, Vec<TextAt>> = HashMap::new();
     let mut cn: HashMap<String, String> = HashMap::new();
+    let mut tm: HashMap<String, String> = HashMap::new();
     if !keys.is_empty() {
+        // Whether the textmap has each: one of its keys.
+        let found: Vec<(String, String)> = sqlx::query_as(
+            "SELECT DISTINCT ON (edit_key) edit_key, tm_key FROM (
+                 SELECT edit_key, tm_key FROM translators.text_places
+                 WHERE server = $1 AND edit_key = ANY($2) AND tm_key IS NOT NULL
+                 UNION ALL
+                 SELECT edit_key, tm_key FROM translators.story_lines
+                 WHERE server = $1 AND edit_key = ANY($2) AND tm_key IS NOT NULL
+             ) x ORDER BY edit_key",
+        )
+        .bind(server)
+        .bind(&keys)
+        .fetch_all(pool)
+        .await?;
+        tm.extend(found);
         #[allow(clippy::type_complexity)]
         let game: Vec<(String, String, String, String, String, i16, String, Option<String>)> = sqlx::query_as(
             "SELECT edit_key, section, object_id, object_en, field, idx, note, cn FROM (
@@ -435,11 +452,13 @@ pub async fn search(
         .map(|r| TextHit {
             at: at.remove(&r.edit_key).unwrap_or_default(),
             cn: cn.remove(&r.edit_key),
+            tm_key: tm.remove(&r.edit_key),
             id: r.id,
             edit_key: r.edit_key,
             key_md5: r.key_md5,
             en: r.en,
             ru: r.ru,
+            ru_old: r.ru_old,
             file: r.file,
             plugin_role: r.plugin_role,
             ru_plugin: r.ru_plugin,
@@ -785,6 +804,10 @@ pub struct ObjectText {
     pub idx: i16,
     /// What tells it from the object's other texts at this field (`GamePlace::note`).
     pub note: String,
+    /// The textmap's key at this place and its translation there (one English may stand with
+    /// different Russian at different places).
+    pub tm_key: Option<String>,
+    pub ru_here: Option<String>,
     pub hit: TextHit,
 }
 
@@ -795,6 +818,8 @@ struct ObjectTextRow {
     idx: i16,
     note: String,
     cn: Option<String>,
+    tm_key: Option<String>,
+    ru_here: Option<String>,
     #[sqlx(flatten)]
     hit: HitRow,
 }
@@ -811,11 +836,13 @@ pub async fn object_texts(
 ) -> Result<Vec<ObjectText>, sqlx::Error> {
     let key = object_key(section);
     let rows: Vec<ObjectTextRow> = sqlx::query_as(&format!(
-        "SELECT x.object_id, x.field, x.idx, x.note, x.cn, t.id, t.edit_key, md5(t.edit_key) AS key_md5, t.en, t.ru, t.file,
+        "SELECT x.object_id, x.field, x.idx, x.note, x.cn, x.tm_key, x.ru_here, t.id, t.edit_key, md5(t.edit_key) AS key_md5, t.en, t.ru, t.ru_old, t.file,
                 t.plugin_role, t.ru_plugin, t.sections, t.places, '' AS status
          FROM (SELECT p.field, p.idx, p.edit_key, MIN(p.ord) AS ord, MIN(p.object_id) AS object_id,
                       COALESCE(string_agg(DISTINCT NULLIF(p.note, ''), ','), '') AS note,
-                      (array_agg(p.cn ORDER BY p.ord) FILTER (WHERE p.cn IS NOT NULL))[1] AS cn
+                      (array_agg(p.cn ORDER BY p.ord) FILTER (WHERE p.cn IS NOT NULL))[1] AS cn,
+                      (array_agg(p.tm_key ORDER BY p.ord) FILTER (WHERE p.tm_key IS NOT NULL))[1] AS tm_key,
+                      (array_agg(p.ru ORDER BY p.ord) FILTER (WHERE p.tm_key IS NOT NULL))[1] AS ru_here
                FROM translators.text_places p
                WHERE p.server = $1 AND p.section = $2 AND {key} = $3
                GROUP BY p.field, p.idx, p.edit_key) x
@@ -834,14 +861,18 @@ pub async fn object_texts(
             field: r.field,
             idx: r.idx,
             note: r.note,
+            tm_key: r.tm_key.clone(),
+            ru_here: r.ru_here,
             hit: TextHit {
                 at: Vec::new(),
                 cn: r.cn,
+                tm_key: r.tm_key,
                 id: r.hit.id,
                 edit_key: r.hit.edit_key,
                 key_md5: r.hit.key_md5,
                 en: r.hit.en,
                 ru: r.hit.ru,
+                ru_old: r.hit.ru_old,
                 file: r.hit.file,
                 plugin_role: r.hit.plugin_role,
                 ru_plugin: r.hit.ru_plugin,

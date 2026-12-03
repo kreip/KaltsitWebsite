@@ -373,6 +373,8 @@ pub struct KeyPlace {
     pub en: Option<String>,
     pub ru_game: Option<String>,
     pub cn: Option<String>,
+    /// What tells a game data place from others at its field (`TextAt.note`; a textmap place: the rest of its key).
+    pub note: Option<String>,
 }
 
 /// Every place of the entry at a place.
@@ -479,6 +481,23 @@ pub struct CnOnlyStory {
     pub avg_tag: Option<String>,
     /// The stage's code (`TL-1`).
     pub code: Option<String>,
+    pub sort: i32,
+}
+
+/// A story the textmap has and the site's library does not (Integrated Strategies, April Fools…).
+#[derive(Debug, Serialize, TS, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TmOnlyStory {
+    /// `tm:<path>`.
+    pub story_id: String,
+    /// The script's path under `gamedata/story`.
+    pub path: String,
+    pub group_id: String,
+    pub group_en: String,
+    pub group_ru: String,
+    /// The game's name of the story (code, name, «before / after»), else the file's.
+    pub name: String,
     pub sort: i32,
 }
 

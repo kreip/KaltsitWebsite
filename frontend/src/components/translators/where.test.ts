@@ -3,7 +3,7 @@ import { formatMessage } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
 import type { messages } from "./translators.messages";
 import ru from "./translators.ru.json";
-import { anchoredRow, fieldLabel, fieldWords, fileWord, gameWhere, isCardSection, noteStories, noteWords, objectKey, plainText, rowAnchor, tableWord } from "./where";
+import { anchoredRow, fieldLabel, fieldWords, fileWord, gameWhere, isCardSection, keyWords, noteStories, noteWords, objectKey, plainText, rowAnchor, TM_FIELD, tableWord } from "./where";
 
 const t = ((key: string, args?: Parameters<typeof formatMessage>[2]) => formatMessage((ru as Record<string, string>)[key], "ru", args)) as unknown as TypedT<typeof messages>;
 
@@ -89,6 +89,14 @@ describe("where a text stands, in words", () => {
         expect(noteWords("@story_amiya_1", t)).toBe("");
         expect(noteWords("V1,V3", t)).toBe("набор реплик 1, набор реплик 3");
         expect(isCardSection("archives")).toBe(true);
+    });
+});
+
+describe("a textmap place in words", () => {
+    it("names the key's record and its last field", () => {
+        expect(keyWords("customData:furnitures:furni_skadisp_bed_01:name", t)).toBe("furni_skadisp_bed_01 › название");
+        expect(keyWords("talents:0:candidates:1:description", t)).toBe("описание");
+        expect(gameWhere("other", "building_data", TM_FIELD, 0, t, "customData:furnitures:furni_skadisp_bed_01:name")).toBe("Интерфейс и прочее › База › furni_skadisp_bed_01 › название");
     });
 });
 

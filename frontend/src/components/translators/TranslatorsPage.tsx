@@ -36,9 +36,10 @@ import { storyIndexQueryOptions, storyQueryOptions } from "#/lib/api/story";
 import { useFormatters, useLocale, useT } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
 import { storyLabel } from "#/lib/story/book/book";
-import { charactersQueryOptions, cnOnlyQueryOptions, progressQueryOptions, requestAccessFn, setStoryReadFn, translatorLinesQueryOptions, translatorsMeQueryOptions } from "#/lib/translators/api";
+import { charactersQueryOptions, cnOnlyQueryOptions, progressQueryOptions, requestAccessFn, setStoryReadFn, tmOnlyQueryOptions, translatorLinesQueryOptions, translatorsMeQueryOptions } from "#/lib/translators/api";
 import type { CnOnlyStory } from "#/types/generated/CnOnlyStory";
 import type { StoryRead } from "#/types/generated/StoryRead";
+import type { TmOnlyStory } from "#/types/generated/TmOnlyStory";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
 import { AdminTab } from "./AdminTab";
 import { ApproveMatching } from "./ApproveMatching";
@@ -280,16 +281,26 @@ function StoryTab({ search, onSearch }: ISearchProps): React.ReactElement {
         for (const st of cnOnly.data ?? []) by.set(st.groupId, [...(by.get(st.groupId) ?? []), st]);
         return by;
     }, [cnOnly.data]);
+    // The textmap's stories the library lacks (Integrated Strategies, April Fools…): groups of their own after those.
+    const tmOnly = useQuery(tmOnlyQueryOptions());
+    const tmGroups = useMemo(() => {
+        const by = new Map<string, TmOnlyStory[]>();
+        for (const st of tmOnly.data ?? []) by.set(st.groupId, [...(by.get(st.groupId) ?? []), st]);
+        return by;
+    }, [tmOnly.data]);
     const items: IGroupItem[] = useMemo(
         () => [
             ...groups.map((g) => ({ id: g.id, label: groupLabel(g, rename), en: groupLabel(g), kind: g.category, progress: g.stories.reduce((acc, st) => addProgress(acc, progress.get(st.id) ?? NO_PROGRESS), NO_PROGRESS) })),
             ...[...cnGroups].map(([id, list]) => ({ id, label: list[0].groupRu ?? list[0].groupCn, en: list[0].groupCn, kind: "cnOnly", progress: list.reduce((acc, st) => addProgress(acc, progress.get(st.storyId) ?? NO_PROGRESS), NO_PROGRESS) })),
+            ...[...tmGroups].map(([id, list]) => ({ id, label: list[0].groupRu, en: list[0].groupEn, kind: "tmOnly", progress: list.reduce((acc, st) => addProgress(acc, progress.get(st.storyId) ?? NO_PROGRESS), NO_PROGRESS) })),
         ],
-        [groups, cnGroups, rename, progress],
+        [groups, cnGroups, tmGroups, rename, progress],
     );
     const group = groups.find((g) => g.id === search.group) ?? null;
     const cnGroup = group ? null : (cnGroups.get(search.group ?? "") ?? null);
     const cnStory = cnGroup?.find((s) => s.storyId === search.story) ?? null;
+    const tmGroup = group || cnGroup ? null : (tmGroups.get(search.group ?? "") ?? null);
+    const tmStory = tmGroup?.find((s) => s.storyId === search.story) ?? null;
     const groupItem = items.find((i) => i.id === search.group) ?? null;
     const stories = useMemo(() => (group ? [...group.stories].sort((a, b) => a.sort - b.sort) : []), [group]);
     const story = stories.find((s) => s.id === search.story) ?? null;
@@ -336,7 +347,27 @@ function StoryTab({ search, onSearch }: ISearchProps): React.ReactElement {
                         </Combobox>
                     </div>
 
-                    {cnGroup ? (
+                    {tmGroup ? (
+                        <div className="flex w-full flex-col gap-1.5 sm:w-80">
+                            <Label htmlFor={ids.story}>{t("picker.story")}</Label>
+                            <Select value={tmStory?.storyId ?? null} onValueChange={(v: string | null) => v && onSearch({ ...search, story: v })}>
+                                <SelectTrigger id={ids.story}>
+                                    <SelectValue placeholder={t("picker.storyPlaceholder")}>{() => tmStory?.name ?? t("picker.storyPlaceholder")}</SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {tmGroup.map((s) => (
+                                        <SelectItem key={s.storyId} value={s.storyId}>
+                                            <span className="flex min-w-0 flex-col">
+                                                <span className="truncate">{s.name}</span>
+                                                <span className="truncate text-subtle-foreground text-xs">{s.path}</span>
+                                                <ProgressShort p={progress.get(s.storyId) ?? NO_PROGRESS} t={t} />
+                                            </span>
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    ) : cnGroup ? (
                         <div className="flex w-full flex-col gap-1.5 sm:w-80">
                             <Label htmlFor={ids.story}>{t("picker.story")}</Label>
                             <Select value={cnStory?.storyId ?? null} onValueChange={(v: string | null) => v && onSearch({ ...search, story: v })}>
@@ -401,6 +432,8 @@ function StoryTab({ search, onSearch }: ISearchProps): React.ReactElement {
 
             {story ? (
                 <Lines storyId={story.id} title={entryLabel(story, rename)} showCn={showCn} showService={showService} showVariants={showVariants} showDiff={showDiff} t={t} />
+            ) : tmStory ? (
+                <Lines storyId={tmStory.storyId} title={tmStory.name} showCn={showCn} showService={false} showVariants={showVariants} showDiff={showDiff} t={t} />
             ) : cnStory ? (
                 <Lines storyId={cnStory.storyId} title={cnStoryLabel(cnStory)} showCn={showCn} showService={false} showVariants={showVariants} showDiff={showDiff} cnOnly t={t} />
             ) : (

@@ -176,6 +176,8 @@ pub fn for_guest(lines: &mut [super::dto::TranslatorLine]) {
         l.sova = None;
         l.artem = None;
         l.ai = None;
+        // The old pack is a variant now, not the game's text.
+        l.ru_old = None;
         l.ru_game_before = None;
         l.ru_game_changed_at = None;
         l.terms.retain(|t| !t.from_sova);

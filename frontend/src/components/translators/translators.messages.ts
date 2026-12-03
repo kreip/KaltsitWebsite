@@ -61,6 +61,11 @@ export const messages = {
     },
     "category.main": { text: "Main story", description: "Chapter kind in the chapter list." },
     "category.cnOnly": { text: "Only in the Chinese version", description: "Chapter kind in the chapter list: an event the EN client has not got yet." },
+    "category.tmOnly": { text: "Not in the site's library", description: "Story picker: a group of stories the textmap has and the site's library does not (Integrated Strategies, April Fools…)." },
+    "ru.noTextmap": {
+        text: "No translation in the textmap",
+        description: "Russian cell of a line the textmap has with an empty translation (the old pack's text may show as a variant).",
+    },
     "cnOnly.title": { text: "Not in the English version yet", description: "Title above the table of a story only the CN client has." },
     "cnOnly.description": {
         text: "The lines are translated from the Chinese. Proposals and approvals stay out of the export for the pack (the game's dictionaries are keyed by the English): they wait for the Global release, and then move onto the English lines.",

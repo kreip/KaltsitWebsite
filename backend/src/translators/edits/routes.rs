@@ -110,7 +110,9 @@ pub async fn create_proposal(
 ) -> Result<Json<EditCreated>, ApiError> {
     let me = require_member(&state, &auth).await?;
     if !matches!(input.source.as_str(), "own" | "sova" | "artem" | "ai") {
-        return Err(ApiError::BadRequest("source: own, sova, artem or ai".into()));
+        return Err(ApiError::BadRequest(
+            "source: own, sova, artem or ai".into(),
+        ));
     }
     let line = editable_place(&state, &input.place).await?;
     // Outside the story the game shows one translation everywhere: "only here" must name
@@ -665,6 +667,35 @@ pub async fn cn_only_stories(
         sqlx::query_as(
             "SELECT story_id, group_id, group_cn, group_ru, name_cn, name_ru, avg_tag, code, sort
              FROM translators.cn_only_stories ORDER BY group_id, sort, story_id",
+        )
+        .fetch_all(&state.db)
+        .await?,
+    ))
+}
+
+/// The stories the textmap has and the site's library lacks, by group: the
+/// Story tab's groups after the library's. Any signed-in reader.
+#[utoipa::path(
+    get,
+    path = "/translators/tm-only",
+    tag = "translators",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Every story the textmap has that the library lacks, by group and order.", body = Vec<super::dto::TmOnlyStory>),
+        (status = 401, response = crate::app::openapi::responses::Unauthorized),
+        (status = 403, response = crate::app::openapi::responses::Forbidden),
+        (status = 500, response = crate::app::openapi::responses::InternalError)
+    )
+)]
+pub async fn tm_only_stories(
+    State(state): State<AppState>,
+    auth: MaybeAuthUser,
+) -> Result<Json<Vec<super::dto::TmOnlyStory>>, ApiError> {
+    require_reader(&state, &auth).await?;
+    Ok(Json(
+        sqlx::query_as(
+            "SELECT story_id, path, group_id, group_en, group_ru, name, sort
+             FROM translators.tm_only_stories ORDER BY group_id, sort",
         )
         .fetch_all(&state.db)
         .await?,

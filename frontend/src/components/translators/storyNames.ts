@@ -9,7 +9,7 @@ import { useMemo } from "react";
 import { storyIndexQueryOptions } from "#/lib/api/story";
 import { useLocale } from "#/lib/i18n";
 import { storyLabel } from "#/lib/story/book/book";
-import { namesQueryOptions } from "#/lib/translators/api";
+import { namesQueryOptions, tmOnlyQueryOptions } from "#/lib/translators/api";
 import type { StoryEntry } from "#/types/generated/StoryEntry";
 import type { StoryGroup } from "#/types/generated/StoryGroup";
 
@@ -49,10 +49,14 @@ export function useStoryNames(): (storyId: string) => IStoryName | undefined {
     const index = useQuery(storyIndexQueryOptions("en"));
     const rename = useRename();
     const groups = index.data?.groups;
+    // The textmap's stories the library lacks: their group and name from the import.
+    const tmOnly = useQuery(tmOnlyQueryOptions());
+    const locale = useLocale();
     const byId = useMemo(() => {
         const out = new Map<string, IStoryName>();
         for (const g of groups ?? []) for (const s of g.stories) out.set(s.id, { groupId: g.id, group: groupLabel(g, rename), story: entryLabel(s, rename) });
+        for (const s of tmOnly.data ?? []) out.set(s.storyId, { groupId: s.groupId, group: locale === "ru" ? s.groupRu : s.groupEn, story: s.name });
         return out;
-    }, [groups, rename]);
+    }, [groups, rename, tmOnly.data, locale]);
     return (storyId) => byId.get(storyId);
 }

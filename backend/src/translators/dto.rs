@@ -54,8 +54,13 @@ pub struct TranslatorLine {
     pub speaker_en: String,
     pub speaker_ru: Option<String>,
     pub en: String,
-    /// The Russian the game shows now.
+    /// The Russian the game shows now: the textmap's translation once the textmap has the line (`tm_key`).
     pub ru_game: Option<String>,
+    /// The old pack's Russian (the dictionaries'), where the textmap gave the game's: the «Старый пак»
+    /// variant while the textmap has no translation. Members only.
+    pub ru_old: Option<String>,
+    /// The textmap's key of the line (for a text: of its place), when the textmap has it.
+    pub tm_key: Option<String>,
     /// The Russian the game showed before the last import that changed it (a new pack), if one did.
     pub ru_game_before: Option<String>,
     /// Unix seconds of that import.

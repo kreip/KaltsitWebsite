@@ -184,10 +184,37 @@ export function fileWord(file: string, t: T): string {
     return FILES[file] ? t("at.file.unlinked") : file;
 }
 
+/** A place named by a textmap key alone (the backend's `textmap::apply::TM_FIELD`): the object is the table, the note the rest of the key. */
+export const TM_FIELD = "tm";
+
+/** A segment of a key that names a record (`furni_skadisp_bed_01`, `char_002_amiya`, `act18side`), not a container or a number. */
+function isRecord(segment: string): boolean {
+    return /[a-z]/i.test(segment) && /[_\d]/.test(segment) && !/^\d+$/.test(segment);
+}
+
+/**
+ * The rest of a textmap key in a few words: its record and its last field —
+ * `customData:furnitures:furni_skadisp_bed_01:name` → «furni_skadisp_bed_01 › title»;
+ * `talents:0:candidates:1:description` → «description». The whole key shows on hover.
+ */
+export function keyWords(rest: string, t: T): string {
+    const parts = rest.split(":").filter((p) => p !== "");
+    const last = [...parts].reverse().find((p) => !/^\d+$/.test(p)) ?? "";
+    const record = parts.find((p, i) => i < parts.length - 1 && isRecord(p));
+    const leaf = FIELDS.has(last) ? t(`at.field.${last}` as "at.field.name") : last;
+    return [record, leaf].filter(Boolean).join(" › ");
+}
+
 /** A field of a game object (`object` is a table's name for `other`, shown in words; its field says nothing more). */
 export function gameWhere(section: string, object: string | null, field: string | null, idx: number | null, t: T, note = ""): string {
     const parts = [sectionWord(section, t)];
     if (object) parts.push(section === "other" ? tableWord(object, t) : object);
+    // A textmap place: the key's record and field.
+    if (field === TM_FIELD) {
+        const words = keyWords(note, t);
+        if (words) parts.push(words);
+        return parts.join(" › ");
+    }
     if (field && !(section === "other" && field === "text")) parts.push(fieldWords(field, idx ?? 0, t, " › ", section, note));
     return parts.join(" › ");
 }

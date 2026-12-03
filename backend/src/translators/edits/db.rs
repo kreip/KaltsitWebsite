@@ -72,7 +72,13 @@ pub async fn place_line(pool: &PgPool, p: &EditPlace) -> Result<Option<PlaceLine
         }));
     }
     #[allow(clippy::type_complexity)]
-    let row: Option<(String, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+    let row: Option<(
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    )> = sqlx::query_as(
         "SELECT edit_key, ru_game, sova, artem, ai FROM translators.story_lines
          WHERE server = $1 AND story_id = $2 AND line = $3 AND part = $4",
     )
@@ -177,6 +183,7 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
             en: Some(r.en),
             ru_game: r.ru_game,
             cn: r.cn.map(|c| c.replace("\\n", "\n")),
+            note: None,
             object_id: None,
             object_en: None,
             field: None,
@@ -187,8 +194,10 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
     let left = limit - i64::try_from(out.len()).unwrap_or(limit);
     if left > 0 {
         #[allow(clippy::type_complexity)]
-        let game: Vec<(String, String, String, String, i16, Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT p.section, p.object_id, p.object_en, p.field, p.idx, t.en, t.ru
+        let game: Vec<(String, String, String, String, i16, Option<String>, Option<String>, Option<String>, String)> = sqlx::query_as(
+            // The textmap's translation at the place, where it has one; else the text's.
+            "SELECT p.section, p.object_id, p.object_en, p.field, p.idx, t.en,
+                    CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, p.cn, p.note
              FROM translators.text_places p
              LEFT JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
              WHERE p.server = $1 AND p.edit_key = $2 ORDER BY p.section, p.object_id, p.ord LIMIT $3",
@@ -198,26 +207,25 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
         .bind(left)
         .fetch_all(pool)
         .await?;
-        out.extend(
-            game.into_iter().map(
-                |(section, object_id, object_en, field, idx, en, ru)| KeyPlace {
-                    section,
-                    en,
-                    ru_game: ru,
-                    cn: None,
-                    story_id: String::new(),
-                    line: 0,
-                    part: 0,
-                    ord: 0,
-                    before: None,
-                    after: None,
-                    object_id: Some(object_id),
-                    object_en: Some(object_en),
-                    field: Some(field),
-                    idx: Some(idx),
-                },
-            ),
-        );
+        out.extend(game.into_iter().map(
+            |(section, object_id, object_en, field, idx, en, ru, cn, note)| KeyPlace {
+                section,
+                en,
+                ru_game: ru,
+                cn,
+                note: Some(note).filter(|n| !n.is_empty()),
+                story_id: String::new(),
+                line: 0,
+                part: 0,
+                ord: 0,
+                before: None,
+                after: None,
+                object_id: Some(object_id),
+                object_en: Some(object_en),
+                field: Some(field),
+                idx: Some(idx),
+            },
+        ));
     }
     Ok(out)
 }

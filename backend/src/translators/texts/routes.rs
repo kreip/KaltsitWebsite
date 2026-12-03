@@ -169,7 +169,18 @@ pub async fn object_lines(
         .iter()
         .map(|t| EditPlace::text_by_md5(&t.hit.edit_key, &t.hit.key_md5))
         .collect();
-    let mut lines: Vec<TranslatorLine> = texts.iter().map(|t| text_line(&t.hit)).collect();
+    let mut lines: Vec<TranslatorLine> = texts
+        .iter()
+        .map(|t| {
+            let mut l = text_line(&t.hit);
+            // The textmap's translation at this very place.
+            if t.tm_key.is_some() {
+                l.ru_game.clone_from(&t.ru_here);
+                l.tm_key.clone_from(&t.tm_key);
+            }
+            l
+        })
+        .collect();
     // An operator's voice lines are the operator's words: "check the gender" knows who speaks.
     if query.section == super::gamedata::ARCHIVES {
         let gender: Option<String> =
@@ -259,6 +270,8 @@ fn text_line(hit: &TextHit) -> TranslatorLine {
         speaker_ru: None,
         en: hit.en.clone(),
         ru_game: hit.ru.clone(),
+        ru_old: hit.ru_old.clone(),
+        tm_key: hit.tm_key.clone(),
         ru_game_before: None,
         ru_game_changed_at: None,
         ru_game_source: hit.file.clone(),
@@ -346,18 +359,22 @@ pub async fn search_lines(
     // An operator's voice line found as a text: the operator speaks ("check the gender").
     let voices: Vec<String> = hits
         .iter()
-        .filter_map(|h| h.at.iter().find(|a| a.field.as_deref() == Some("voice.text")))
+        .filter_map(|h| {
+            h.at.iter()
+                .find(|a| a.field.as_deref() == Some("voice.text"))
+        })
         .filter_map(|a| a.object_id.clone())
         .collect();
     if !voices.is_empty() {
-        let genders: std::collections::HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
-            "SELECT char_id, gender FROM translators.char_genders WHERE char_id = ANY($1)",
-        )
-        .bind(&voices)
-        .fetch_all(&state.db)
-        .await?
-        .into_iter()
-        .collect();
+        let genders: std::collections::HashMap<String, String> =
+            sqlx::query_as::<_, (String, String)>(
+                "SELECT char_id, gender FROM translators.char_genders WHERE char_id = ANY($1)",
+            )
+            .bind(&voices)
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .collect();
         for (hit, line) in hits.iter().zip(lines.iter_mut()) {
             if line.kind == "text"
                 && let Some(id) = hit
@@ -610,7 +627,13 @@ mod tests {
             field: "voice.text".to_owned(),
             idx: 17,
         };
-        assert!(same_game_place(&at("char_469_indigo"), &at("char_469_indigo")));
-        assert!(!same_game_place(&at("char_469_indigo"), &at("char_457_blitz")));
+        assert!(same_game_place(
+            &at("char_469_indigo"),
+            &at("char_469_indigo")
+        ));
+        assert!(!same_game_place(
+            &at("char_469_indigo"),
+            &at("char_457_blitz")
+        ));
     }
 }

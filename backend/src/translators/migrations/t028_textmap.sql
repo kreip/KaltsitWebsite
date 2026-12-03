@@ -28,7 +28,7 @@ ALTER TABLE translators.text_places ADD COLUMN IF NOT EXISTS ru TEXT;
 
 -- Stories the textmap has and the site's library does not (Integrated
 -- Strategies, April Fools, Reclamation Algorithm, tutorials…): their lines
--- stand in story_lines under `tm:<path>`, straight from the textmap.
+-- stand in story_lines under `tm:<path>` (`/` written `:`), straight from the textmap.
 CREATE TABLE IF NOT EXISTS translators.tm_only_stories (
     story_id TEXT PRIMARY KEY,
     path TEXT NOT NULL,

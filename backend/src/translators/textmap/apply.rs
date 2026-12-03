@@ -5,7 +5,7 @@
 //! - **The story**: a site line finds its entry by the script's path, line and
 //!   option (`Address::Story`); an entry of a site story with no line there (a
 //!   note, an old numeric key) is added to the story as it is; a story the
-//!   site's library lacks becomes a story of its own (`tm:<path>`), its lines
+//!   site's library lacks becomes a story of its own (`tm:<path>`, `/` as `:`), its lines
 //!   straight from the textmap.
 //! - **Every other text**: by its English (as the game looks it up); each game
 //!   data place takes an entry of its record when the key names the record's
@@ -183,7 +183,11 @@ fn lay_over(l: &mut Line, e: &Entry, speaker_ru: &HashMap<String, String>) {
 }
 
 /// A line straight from an entry (an added one, or a story of the textmap's own).
-fn entry_line(e: &Entry, matcher: &Matcher<'_>, speaker_ru: &HashMap<String, String>) -> Option<Line> {
+fn entry_line(
+    e: &Entry,
+    matcher: &Matcher<'_>,
+    speaker_ru: &HashMap<String, String>,
+) -> Option<Line> {
     let (line, part, kind) = match super::address(&e.key)? {
         Address::Story {
             line, part, kind, ..
@@ -214,10 +218,17 @@ fn entry_line(e: &Entry, matcher: &Matcher<'_>, speaker_ru: &HashMap<String, Str
 fn group_of(path: &str) -> (&'static str, &'static str, &'static str) {
     let p = path.to_lowercase();
     if p.contains("/roguelike/") {
-        ("tm:roguelike", "Integrated Strategies", "Интегрированные стратегии")
+        (
+            "tm:roguelike",
+            "Integrated Strategies",
+            "Интегрированные стратегии",
+        )
     } else if p.contains("/sandboxperm/") {
-        ("tm:sandbox", "Reclamation Algorithm", "Алгоритм возрождения")
-    } else if p.split('/').any(|s| s.starts_with("act") && s.ends_with("fun")) {
+        ("tm:sandbox", "Reclamation Algorithm", "Алгоритм рекламации")
+    } else if p
+        .split('/')
+        .any(|s| s.starts_with("act") && s.ends_with("fun"))
+    {
         ("tm:fun", "April Fools", "Первое апреля")
     } else if p.starts_with("obt/guide/") || p.starts_with("obt/tutorial/") {
         ("tm:tutorial", "Tutorials", "Обучение")
@@ -247,7 +258,13 @@ fn review_names(excel_dir: &Path) -> HashMap<String, String> {
             .cloned()
             .unwrap_or_default();
         for d in datas {
-            let s = |k: &str| d.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_owned();
+            let s = |k: &str| {
+                d.get(k)
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned()
+            };
             let txt = s("StoryTxt");
             if txt.is_empty() {
                 continue;
@@ -258,7 +275,11 @@ fn review_names(excel_dir: &Path) -> HashMap<String, String> {
                 .collect::<Vec<_>>()
                 .join(" ");
             let tag = s("AvgTag");
-            let name = if tag.is_empty() { name } else { format!("{name} · {tag}") };
+            let name = if tag.is_empty() {
+                name
+            } else {
+                format!("{name} · {tag}")
+            };
             if !name.is_empty() {
                 out.insert(txt, name);
             }
@@ -338,7 +359,11 @@ pub fn apply(
                         .or_default()
                         .matched += 1;
                 }
-                None => *s.story_lines_without_key.entry(l.kind.to_owned()).or_default() += 1,
+                None => {
+                    *s.story_lines_without_key
+                        .entry(l.kind.to_owned())
+                        .or_default() += 1
+                }
             }
         }
         // The story's entries with no line of the script: shown as they are.
@@ -395,7 +420,8 @@ pub fn apply(
         let file = path.rsplit('/').next().unwrap_or(path);
         s.tm_only_lines += lines.len();
         tm_only.push(TmStory {
-            story_id: format!("tm:{path}"),
+            // No slash: the id stands in a path of the API (`/stories/{id}/lines`).
+            story_id: format!("tm:{}", path.replace('/', ":")),
             path: path.clone(),
             group_id: group_id.to_owned(),
             group_en: group_en.to_owned(),
@@ -494,7 +520,11 @@ pub fn apply(
         // Each game data place: the entry of its record, else the next one.
         let mut left: Vec<usize> = cands.clone();
         let mut places = 0i64;
-        for &pi in places_of.get(&row.edit_key).map(Vec::as_slice).unwrap_or_default() {
+        for &pi in places_of
+            .get(&row.edit_key)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
             let p = &mut texts.places[pi];
             if p.section == STORY {
                 continue;
@@ -610,10 +640,22 @@ mod tests {
 
     #[test]
     fn groups_of_stories() {
-        assert_eq!(group_of("obt/Roguelike/RO1/level_rogue1_ending_1").0, "tm:roguelike");
-        assert_eq!(group_of("obt/sandboxperm/sandbox_1/sandbox_1_1").0, "tm:sandbox");
-        assert_eq!(group_of("activities/act4fun/level_act4fun_entry").0, "tm:fun");
+        assert_eq!(
+            group_of("obt/Roguelike/RO1/level_rogue1_ending_1").0,
+            "tm:roguelike"
+        );
+        assert_eq!(
+            group_of("obt/sandboxperm/sandbox_1/sandbox_1_1").0,
+            "tm:sandbox"
+        );
+        assert_eq!(
+            group_of("activities/act4fun/level_act4fun_entry").0,
+            "tm:fun"
+        );
         assert_eq!(group_of("obt/tutorial/level/main_01-02").0, "tm:tutorial");
-        assert_eq!(group_of("activities/act13mini/level_act13mini_st01").0, "tm:other");
+        assert_eq!(
+            group_of("activities/act13mini/level_act13mini_st01").0,
+            "tm:other"
+        );
     }
 }

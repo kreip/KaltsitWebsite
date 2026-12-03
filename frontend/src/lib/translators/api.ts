@@ -46,6 +46,7 @@ import type { TagWord } from "#/types/generated/TagWord";
 import type { TestEdits } from "#/types/generated/TestEdits";
 import type { TextmapInfo } from "#/types/generated/TextmapInfo";
 import type { TextSummary } from "#/types/generated/TextSummary";
+import type { TmOnlyStory } from "#/types/generated/TmOnlyStory";
 import type { TrackerData } from "#/types/generated/TrackerData";
 import type { TranslatorStoryLines } from "#/types/generated/TranslatorStoryLines";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
@@ -387,6 +388,17 @@ export const getCnOnlyFn = createServerFn({ method: "GET" }).handler(async (): P
     const res = await send("/translators/cn-only", "GET");
     return (await res.json()) as CnOnlyStory[];
 });
+
+/** The stories the textmap has and the site's library lacks (Integrated Strategies, April Fools…). */
+export const getTmOnlyFn = createServerFn({ method: "GET" }).handler(async (): Promise<TmOnlyStory[]> => {
+    const res = await send("/translators/tm-only", "GET");
+    return (await res.json()) as TmOnlyStory[];
+});
+
+/** The Story tab's groups after the library's: the textmap's stories the library lacks. */
+export function tmOnlyQueryOptions() {
+    return queryOptions({ queryKey: [...TRANSLATORS_QUERY_ROOT, "tm-only"], queryFn: () => getTmOnlyFn(), staleTime: 10 * 60_000 });
+}
 
 /** The stories only the CN client has (no English yet), for the Story tab's group «Только в китайской версии». */
 export function cnOnlyQueryOptions() {

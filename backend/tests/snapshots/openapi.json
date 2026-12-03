@@ -15871,6 +15871,44 @@
         ]
       }
     },
+    "/api/translators/tm-only": {
+      "get": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "The stories the textmap has and the site's library lacks, by group: the\nStory tab's groups after the library's. Any signed-in reader.",
+        "operationId": "tm_only_stories",
+        "responses": {
+          "200": {
+            "description": "Every story the textmap has that the library lacks, by group and order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TmOnlyStory"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/translators/tracker": {
       "get": {
         "tags": [
@@ -28840,6 +28878,13 @@
             "type": "integer",
             "format": "int32"
           },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What tells a game data place from others at its field (`TextAt.note`; a textmap place: the rest of its key)."
+          },
           "objectEn": {
             "type": [
               "string",
@@ -40341,7 +40386,14 @@
               "string",
               "null"
             ],
-            "description": "The Russian the game shows now."
+            "description": "The Russian the game shows now (the textmap's, when it has the text)."
+          },
+          "ruOld": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The old pack's Russian, where the textmap gave the game's («Старый пак»)."
           },
           "ruPlugin": {
             "type": [
@@ -41176,6 +41228,46 @@
           }
         }
       },
+      "TmOnlyStory": {
+        "type": "object",
+        "description": "A story the textmap has and the site's library does not (Integrated Strategies, April Fools…).",
+        "required": [
+          "storyId",
+          "path",
+          "groupId",
+          "groupEn",
+          "groupRu",
+          "name",
+          "sort"
+        ],
+        "properties": {
+          "groupEn": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "string"
+          },
+          "groupRu": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The game's name of the story (code, name, «before / after»), else the file's."
+          },
+          "path": {
+            "type": "string",
+            "description": "The script's path under `gamedata/story`."
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "storyId": {
+            "type": "string",
+            "description": "`tm:<path>`."
+          }
+        }
+      },
       "TokenSkinMapEntry": {
         "type": "object",
         "required": [
@@ -41806,7 +41898,7 @@
               "string",
               "null"
             ],
-            "description": "The Russian the game shows now."
+            "description": "The Russian the game shows now: the textmap's translation once the textmap has the line (`tm_key`)."
           },
           "ruGameBefore": {
             "type": [
@@ -41836,6 +41928,13 @@
               "null"
             ],
             "description": "`plugin:story` or the dictionary file it came from."
+          },
+          "ruOld": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The old pack's Russian (the dictionaries'), where the textmap gave the game's: the «Старый пак»\nvariant while the textmap has no translation. Members only."
           },
           "sova": {
             "type": [
@@ -41876,6 +41975,13 @@
               "$ref": "#/components/schemas/LineTerm"
             },
             "description": "Glossary terms found in the English, in order."
+          },
+          "tmKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The textmap's key of the line (for a text: of its place), when the textmap has it."
           },
           "variantGlossary": {
             "type": "array",

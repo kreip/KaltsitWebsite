@@ -11,7 +11,7 @@ import type { TypedT } from "#/lib/i18n/messages";
 import { Hint } from "./Hint";
 import { useStoryNames } from "./storyNames";
 import type { messages } from "./translators.messages";
-import { gameWhere, isCardSection, objectKey, rowAnchor, SPEAKER_FIELD, sectionWord } from "./where";
+import { gameWhere, isCardSection, objectKey, rowAnchor, SPEAKER_FIELD, sectionWord, TM_FIELD } from "./where";
 
 type T = TypedT<typeof messages>;
 
@@ -46,7 +46,8 @@ function SpeakerPlace({ storyId, newTab, t }: { storyId: string; newTab: boolean
 
 export function GamePlace({ section, objectId, objectEn, field, idx, note = "", editKey, newTab = false, t }: IGamePlaceProps): React.ReactElement {
     if (section === "story" && field === SPEAKER_FIELD && objectId) return <SpeakerPlace storyId={objectId} newTab={newTab} t={t} />;
-    const code = (section === "other" ? objectEn : objectId) ?? undefined;
+    // On hover: the game data's own name — a textmap place's whole key.
+    const code = field === TM_FIELD ? `${objectEn ?? ""}:${note}` : ((section === "other" ? objectEn : objectId) ?? undefined);
     const words = gameWhere(section, objectEn, field, idx, t, note);
     const object = objectKey(section, objectId, objectEn);
     if (!object || !isCardSection(section))

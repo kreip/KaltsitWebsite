@@ -284,13 +284,19 @@ export function settledText(edits: KeyEdits | undefined, place: EditPlace, here:
     return p ? { text: p.text, variant: `proposal:${p.id}`, proposalId: p.id } : null;
 }
 
+/** What stands for the game's Russian a line has not got: not in the game yet (a CN-only story), none in the textmap, none found. */
+function missingWord(line: TranslatorLine, t: T): string {
+    if (line.cnOnly) return t("cnOnly.notInGame");
+    return line.tmKey ? t("ru.noTextmap") : t("ru.missing");
+}
+
 export function RuCell(props: IRuCellProps): React.ReactElement {
     const gameOnly = useContext(GameOnly);
     const all = useContext(OpenAll);
     // Only as in the game: the game's text, nothing else.
     if (gameOnly) {
         const { line, nickname, find = null, t } = props;
-        return <div data-sel="ru">{line.ruGame ? <StoryText text={line.ruGame} nickname={nickname} find={find} /> : <span className="text-subtle-foreground">{line.cnOnly ? t("cnOnly.notInGame") : t("ru.missing")}</span>}</div>;
+        return <div data-sel="ru">{line.ruGame ? <StoryText text={line.ruGame} nickname={nickname} find={find} /> : <span className="text-subtle-foreground">{missingWord(line, t)}</span>}</div>;
     }
     if (!all && !props.expanded && props.editor === null) return <FoldedRuCell {...props} />;
     return (
@@ -313,7 +319,7 @@ function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, her
     return (
         <div className="flex flex-col gap-0.5" data-sel="ru">
             <div>
-                {text ? <StoryText text={text} nickname={nickname} quotes={quotesAt(edits, place)} find={settled ? null : find} /> : <span className="text-subtle-foreground">{line.cnOnly ? t("cnOnly.notInGame") : t("ru.missing")}</span>}
+                {text ? <StoryText text={text} nickname={nickname} quotes={quotesAt(edits, place)} find={settled ? null : find} /> : <span className="text-subtle-foreground">{missingWord(line, t)}</span>}
                 {check ? <Marks check={check} recommended={false} skipGlossary t={t} /> : null}
                 {line.editable ? null : <SystemChecked t={t} />}
             </div>
@@ -403,7 +409,7 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
                     {/* The actions hang over the game's text on hover; in an opened row they stand under it. */}
                     <div className="relative">
                         {shown ? null : actions}
-                        {line.ruGame ? <StoryText text={line.ruGame} nickname={nickname} quotes={quotes} find={find} /> : <span className="text-subtle-foreground">{line.cnOnly ? t("cnOnly.notInGame") : t("ru.missing")}</span>}
+                        {line.ruGame ? <StoryText text={line.ruGame} nickname={nickname} quotes={quotes} find={find} /> : <span className="text-subtle-foreground">{missingWord(line, t)}</span>}
                         {marks("game", true)}
                         {line.editable ? null : <SystemChecked t={t} />}
                         {line.ruGame && line.editable && (edits?.gameAgreements.length ?? 0) > 0 ? <AgreeButton place={place} variant="game" people={edits?.gameAgreements ?? []} me={me} t={t} /> : null}
@@ -417,7 +423,8 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
                 </Toned>
             ) : null}
             <VariantNotes {...notes} variant="game" />
-            {line.pluginRole === "story" ? (
+            {/* The plugin's catalog was the old pack's way: the textmap's line says nothing of it. */}
+            {line.pluginRole === "story" && !line.tmKey ? (
                 <span className="flex items-center gap-1">
                     <Badge variant="warning" size="sm">
                         {t("plugin.badge")}
@@ -425,7 +432,7 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
                     <InfoHint label={t("plugin.hint")}>{t("plugin.hint")}</InfoHint>
                 </span>
             ) : null}
-            {line.pluginRole === "ambiguous:story" ? (
+            {line.pluginRole === "ambiguous:story" && !line.tmKey ? (
                 <span className="flex items-center gap-1">
                     <Badge variant="warning" size="sm">
                         {t("ambiguous.badge")}

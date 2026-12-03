@@ -72,8 +72,10 @@ pub struct TextHit {
     #[ts(skip)]
     pub key_md5: String,
     pub en: String,
-    /// The Russian the game shows now.
+    /// The Russian the game shows now (the textmap's, when it has the text).
     pub ru: Option<String>,
+    /// The old pack's Russian, where the textmap gave the game's («Старый пак»).
+    pub ru_old: Option<String>,
     /// The dictionary file holding it, or `plugin:<role>`.
     pub file: Option<String>,
     /// The plugin's catalog also holds it, under this role.
@@ -91,6 +93,10 @@ pub struct TextHit {
     #[serde(skip)]
     #[ts(skip)]
     pub cn: Option<String>,
+    /// A textmap key of it (a game data place's, else a story line's), when the textmap has it.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub tm_key: Option<String>,
 }
 
 /// A page of the search.

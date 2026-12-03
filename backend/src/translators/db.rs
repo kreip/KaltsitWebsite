@@ -185,6 +185,8 @@ struct Row {
     ai: Option<String>,
     edit_key: String,
     cn_only: bool,
+    ru_old: Option<String>,
+    tm_key: Option<String>,
 }
 
 /// One story's lines in file order. Sova's and the AI's texts only when
@@ -198,7 +200,7 @@ pub async fn story_lines(
 ) -> Result<Vec<TranslatorLine>, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT line, part, kind, speaker_en, speaker_ru, en, ru_game, ru_game_source, ru_game_match,
-                plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, cn_only,
+                plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, cn_only, ru_old, tm_key,
                 CASE WHEN $3 THEN sova END AS sova,
                 CASE WHEN $3 THEN artem END AS artem,
                 CASE WHEN $3 THEN ai END AS ai
@@ -223,7 +225,7 @@ pub async fn first_story_lines(
 ) -> Result<Vec<(String, TranslatorLine)>, sqlx::Error> {
     let rows: Vec<(String, Row)> = sqlx::query_as::<_, StoryRow>(
         "SELECT DISTINCT ON (edit_key) story_id, line, part, kind, speaker_en, speaker_ru, en, ru_game,
-                ru_game_source, ru_game_match, plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, cn_only, sova, artem, ai
+                ru_game_source, ru_game_match, plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, cn_only, ru_old, tm_key, sova, artem, ai
          FROM translators.story_lines
          WHERE server = $1 AND edit_key = ANY($2)
          ORDER BY edit_key, story_id, ord",
@@ -259,6 +261,8 @@ impl Row {
             speaker_ru: r.speaker_ru,
             en: r.en,
             ru_game: r.ru_game,
+            ru_old: r.ru_old,
+            tm_key: r.tm_key,
             ru_game_before: None,
             ru_game_changed_at: None,
             ru_game_source: r.ru_game_source,

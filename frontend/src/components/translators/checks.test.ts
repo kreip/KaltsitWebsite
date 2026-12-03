@@ -12,6 +12,8 @@ function line(over: Partial<TranslatorLine>): TranslatorLine {
         speakerRu: "Амия",
         en: "Doctor, look.",
         ruGame: "Доктор, смотрите.",
+        ruOld: null,
+        tmKey: null,
         ruGameBefore: null,
         ruGameChangedAt: null,
         ruGameSource: null,
