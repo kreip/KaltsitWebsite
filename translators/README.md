@@ -90,7 +90,9 @@ as `ru_old`.
   (`old`): «Утвердить», «Предложить на его основе», agree, comment. «Утвердить старый пак…» (next to «Утвердить
   совпадающие с игрой…») approves it for this story, the whole chapter or a game section, with a tick per line; lines
   with errors or proposals start unticked; an entry the textmap translates anywhere is not offered.
-- **Export**: unchanged for now — it compares with the old pack (approved old pack text is not exported: the pack has it).
+- **Export**: it compares with the old pack (approved old pack text is not exported: the pack has it).
+- **Notes** (`:note:` keys, the names of an interlude's pictures, `bg_*`, `cutin_*`…) are not shown and never edited;
+  the export leaves them alone (the import's summary counts them, `hiddenNotes`).
 
 ## Translation progress (public)
 
@@ -395,12 +397,12 @@ has none.
 - `plugin_strings.tsv`: lines the RichTextFix plugin shows from its built-in catalog
   (any role but `ambiguous:…`: story, skill, operator…), with the role;
 - `story_lines.tsv`: every approved story line with its place (for the bundles);
-- `only_here.tsv`: outside the story the game has one translation per English text, so a
-  proposal made for one place of the game data ("a separate translation is needed here") is
-  a request to the pack's maintainer: every live one, with its place
-  (`Оператор › Amiya [char_002_amiya] › skill.description 2`), the English, the game's
-  Russian, the proposal, its author and the translator who approved it, if one did. Never written
-  to the dictionaries;
+- the dictionaries take, per English, the text most of its places decided (approved, or in the
+  review mode the best proposal); a place with another text goes to `story_lines.tsv` (a story line)
+  or to `only_here.tsv` (game data: the game has one translation per English text there, so it is a
+  request to the pack's maintainer, with its place `Оператор › Amiya [char_002_amiya] ›
+  skill.description 2`, the English, the game's Russian, the text, its author and who approved it).
+  When most places are approved «as in the game», nothing is written for that English;
 - `report.txt`: each changed line (file, line number, before → after, who approved).
 
 Two modes: approved (for the game; translators and admins) and every proposal
@@ -460,12 +462,32 @@ checked by word stem: one ending cut, the stem at least 3 letters, `ё` = `е`, 
 
 ## Editing
 
-Proposals, "keep as in the game" and comments are keyed by the English of the
-dictionary entry the import found for a line (`story_lines.edit_key`): one decision
-holds wherever the line stands; a proposal can also be made for one story line only, or
-(outside the story) for one place of the game data. An entry may be pages long: the edit
-tables find it by a hash index and keep one per md5 of the key, and a long entry's place
-names it as `md5:<hex>` so that it fits an address.
+**One proposal = one place.** Every story line and every place of the game data has its own key
+(`story_lines.place_key`, `text_places.place_key`, migration t030, filled by the import): the
+textmap's key, else `line:<story>#<line>.<part>` (a story line), `cn:…` (a CN-only story),
+`at:<section>:<object>:<field>:<n>:<md5 of the English, 12>` (game data); a text with no place is
+`text:<md5 of the English>`; a key met twice gets `#2`, `#3`. Proposals, approvals, votes, comments
+and «вышло в паке» are kept by that key (`edit_key`) with the English they were made for
+(`text_key`); an edit whose place now shows another English is outdated, and an «as in the game»
+approval is outdated when the game's text at its place changes. The checks (glossary, tags,
+nickname, gender) are each place's own.
+
+After saving, when the same English stands at other places, «Тот же английский ещё в N местах —
+заменить и там?» lists them (where, the game's text, the new one, the English, the Chinese) with a
+tick each — places approved already start unticked — and writes one proposal per ticked place
+(`POST /api/translators/proposals/spread`); «Правки» shows them as one batch («Одно предложение в
+нескольких местах…»). «Только здесь» closes the window. A word replaced and a glossary form put in
+write one proposal per place as well.
+
+**Edits made before** (keyed by the English; `by_place = false`) are moved once, by the import right
+after it stores the lines (`edits/moving.rs`): a proposal for every place → one per place with its
+versions, votes, comments and log, as one batch «Перенесено по местам»; one for a single place → its
+line or field; a deleted one → its own place (the history); an approval → one per place, «as in the
+game» becoming the old pack where the game shows nothing now, the game's text where it is the same,
+else outdated («посмотреть»). Rows a CN-only story keyed by their place already are only marked. What
+cannot move stays as it was (not shown on the lines) and is listed on the Admin tab («Перенос правок
+на места», with the last move's counts; `GET /api/translators/admin/moved`); the next import tries
+again.
 
 The translators whose variants the import brings are listed with their authors' names in
 `frontend/src/components/translators/translatorVariants.ts` (Sova is the first): a variant,
@@ -561,7 +583,7 @@ has a tag the Russian lacks, the text whole), line breaks, a proposal noticeably
 game's text, ты / вы. The page works them out (`checks.ts`, `markup.ts::tagHealth`); for the
 search the backend keeps them per text (`texts.problems`, migration t019, `texts/problems.rs`,
 redone after every import and glossary download; `status=problems|glossary|brokenTag|noHighlight|
-newlines|longer`, and the marks to look at `gender|mixedGender|addressCn`). `GET /api/translators/texts/summary` gives the overview above Search and Game
+newlines|longer`, and the marks to look at `gender|addressCn`). `GET /api/translators/texts/summary` gives the overview above Search and Game
 sections (texts, with Russian, checked) and each problem's count.
 
 ## Check the gender
@@ -572,12 +594,8 @@ Marks to look at, never errors (`texts/forms.rs` = `checks.ts`, the same test ca
   is not («Я готов.» from Warmy). Nothing else is read: a noun or an adverb (`texts/not_verbs.txt` =
   `notVerbs.ts`: change both), a name («Я Гавиал»), a word past a full stop; «сам / сама», «один / одна» are skipped
   to the word after them. Also the Chinese 她 / 他 against «он» / «она» in the Russian.
-- **«One line for operators of different genders»** (`mixedGender`, instead of the mark above): the Russian has a
-  gender and operators of both say the English — as a voice line or as a story's speaker (`texts/speakers.rs`).
-  The game has one translation for it, so the editor asks for a separate one for each: «A separate translation is
-  needed» (`only_here.tsv`) at a voice line, «Only for this place» at a story line. The opened row lists every
-  operator who says it, with the gender and a link. A separate translation is checked against, and approves, its own
-  operator's row only. The entry itself stays in the Status item: the dictionary's text is the same.
+- Each place is translated on its own (one proposal = one place), so a line operators of both genders say is checked
+  at each place against its own speaker; the mark «one line for operators of different genders» is gone.
 
 The genders are the operators' files' («[Gender] Male»; robots and «Unknown» have none). A story's speaker is an
 operator by the EN name, or by the CN name of an operator the EN client has not got yet
