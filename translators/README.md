@@ -36,7 +36,7 @@ Tables: Postgres schema `translators` (own migrations, `translators._migrations`
    ```
 
 2. Build and start: `docker compose up -d --build`
-3. Import (re-runnable, about 3 minutes; replaces the section's rows, reads the sources only):
+3. Import (re-runnable, about 3 minutes, 4 with a textmap; replaces the section's rows, reads the sources only):
    `./translators/import.sh`, or "Run import" on the Admin tab
 4. Open http://localhost:3000/translators
 
@@ -66,6 +66,31 @@ arktr's, as before.
   the other tables' texts and the stages (the CN client's `stage_table` does not decode with the
   site's schemas: they are older than the client) have none.
 - On screen: View → Chinese on the Story, Search and Game sections tabs.
+
+## The textmap (the game's Russian)
+
+Kolooo's textmap is one JSON list of every text of the game, each by its address (`key`) with the English, the
+Chinese, the speaker and the game's Russian (`translation`, empty where the pack has none). Once there is one, the
+import takes «Русский (в игре)» from it; the old pack (dictionaries 11/12/13 and the plugin's catalog) stays beside it
+as `ru_old`.
+
+- **Upload**: an admin, Admin tab → «Обслуживание» → «Загрузить textmap». The file goes up in 8 MiB parts (a lost
+  part is sent again), is kept in the volume `translators-textmap` (`TRANSLATORS_TEXTMAP_DIR`, set in
+  `translators/compose.yml`) as `textmap.json`, the one before as `textmap.prev.json`, and the import starts by
+  itself (about 4 minutes). Without a file the import works as before, from the old pack.
+- **Keys**: `story:gamedata/story/<path>.json:block:<id>` is the script's line `id + 1`; `:choice:<id>:<n>` an option
+  (part `n + 1`), `:subtitle:`, `:multiline:`, `:note:` (an interlude's picture name), `story:<path>.json:<n>` an old
+  numeric key (shown as it is, at the story's end), `story:speaker:<hash>` a speaker's name, `<table>:<path…>` a text of
+  the game data (matched by its English and the record's id in the key; the rest become «Интерфейс и прочее» places
+  named by the key). A literal `\n` becomes a line break. The 81 stories the site's library lacks are stories
+  `tm:<path>` (with `:` for `/`), in their own groups after the library's on the Story tab.
+- **Shown**: the Story tab, the search and the cards show the textmap's translation (in a card, the one at that
+  place); an empty one reads «В textmap перевода нет».
+- **«Старый пак»**: where the textmap has no translation and the old pack had one, it stands under it as a variant
+  (`old`): «Утвердить», «Предложить на его основе», agree, comment. «Утвердить старый пак…» (next to «Утвердить
+  совпадающие с игрой…») approves it for this story, the whole chapter or a game section, with a tick per line; lines
+  with errors or proposals start unticked; an entry the textmap translates anywhere is not offered.
+- **Export**: unchanged for now — it compares with the old pack (approved old pack text is not exported: the pack has it).
 
 ## Translation progress (public)
 
