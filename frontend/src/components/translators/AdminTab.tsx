@@ -33,6 +33,7 @@ import {
     finishTextmapUploadFn,
     importStatusQueryOptions,
     membersQueryOptions,
+    movedEditsQueryOptions,
     refreshSiteTextsFn,
     removeMemberFn,
     setMemberRoleFn,
@@ -479,8 +480,74 @@ function Service({ t }: { t: T }): React.ReactElement {
                 </div>
                 <span className="text-subtle-foreground text-xs">{t("admin.siteTexts.hint")}</span>
             </div>
+            <MovedBlock t={t} />
             <TestEditsBlock t={t} />
         </section>
+    );
+}
+
+/**
+ * «Перенос правок на места» (пункт 27): what the import moved from the old
+ * edits (one for every place of an English) to one per place, and the list of
+ * what it could not move, with why. Nothing shows before the first move.
+ */
+function MovedBlock({ t }: { t: T }): React.ReactElement | null {
+    const f = useFormatters();
+    const query = useQuery(movedEditsQueryOptions());
+    if (query.isError) return <LoadFailed layout="inline" message={t("admin.load")} onRetry={() => query.refetch()} />;
+    const s = query.data?.summary;
+    const items = query.data?.items ?? [];
+    if (!s && items.length === 0) return null;
+    return (
+        <div className="flex flex-col gap-2">
+            <span className="font-medium text-sm">{t("admin.moved.title")}</span>
+            {s ? (
+                <span className="text-muted-foreground text-xs">
+                    {t("admin.moved.summary", {
+                        date: f.date(s.at * 1000, { dateStyle: "medium", timeStyle: "short" }),
+                        proposals: s.proposals,
+                        places: s.proposalPlaces,
+                        context: s.context,
+                        approvals: s.approvals,
+                        approvalPlaces: s.approvalPlaces,
+                        same: s.gameSame,
+                        old: s.gameOld,
+                        outdated: s.gameOutdated,
+                        comments: s.comments,
+                        votes: s.votes,
+                        unmoved: s.unmoved,
+                    })}
+                </span>
+            ) : null}
+            {items.length === 0 ? (
+                <span className="text-subtle-foreground text-xs">{t("admin.moved.none")}</span>
+            ) : (
+                <>
+                    <span className="text-subtle-foreground text-xs">{t("admin.moved.left", { count: items.length })}</span>
+                    <div className="max-h-96 overflow-y-auto">
+                        <Table aria-label={t("admin.moved.title")} className="wrap-anywhere text-xs">
+                            <TableBody>
+                                {items.map((e) => (
+                                    <TableRow key={e.id}>
+                                        <TableCell className={`${PROSE} w-32`}>
+                                            <Badge variant="secondary" size="sm">
+                                                {t(`admin.moved.kind.${e.kind}` as "admin.moved.kind.proposal")}
+                                                {e.refId === null ? null : ` #${e.refId}`}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell className={PROSE}>
+                                            {e.text ? <span className="block">{e.text}</span> : null}
+                                            <span className="block text-subtle-foreground">{e.en.length > 160 ? `${e.en.slice(0, 160)}…` : e.en}</span>
+                                        </TableCell>
+                                        <TableCell className={`${PROSE} w-72 text-muted-foreground`}>{t(`admin.moved.reason.${e.reason}` as "admin.moved.reason.place_gone")}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </>
+            )}
+        </div>
     );
 }
 

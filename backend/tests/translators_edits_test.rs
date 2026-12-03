@@ -1540,3 +1540,155 @@ async fn one_proposal_is_one_place() {
     );
     drop_db(pool, name).await;
 }
+
+/// Пункт 27, stage 4: edits made before it (keyed by the English, `by_place`
+/// false) move to their places — a proposal for all places into one per place
+/// as a batch, with its votes and comments; one for a single place to its own
+/// key; an approval «as in the game» per place by what the game shows there now.
+#[tokio::test]
+#[ignore = "creates and drops a database on the local Postgres"]
+async fn old_edits_move_to_their_places() {
+    use backend::translators::{edits::moving, import};
+    let (pool, name) = fresh_db().await;
+    let a = user(&pool, "anna").await;
+    let b = user(&pool, "boris").await;
+    let lead = user(&pool, "lead").await;
+    line(&pool, "s1", 1, 0, "Hello.", "Привет.").await;
+    line(&pool, "s2", 7, 0, "Hello.", "Привет.").await;
+    line(&pool, "s3", 2, 0, "Hello.", "Здрасьте.").await;
+    line(&pool, "s1", 5, 1, "Bye.", "Пока.").await;
+    line(&pool, "s5", 1, 0, "cn:s5#1.0", "Машинный.").await;
+    // A text whose game Russian is gone (the textmap has none), the old pack had one.
+    sqlx::query(
+        "INSERT INTO translators.story_lines (server, story_id, line, part, ord, kind, en, ru_game, ru_old, edit_key)
+         VALUES ('en', 's6', 1, 0, 0, 'dialog', 'Armed Man', NULL, 'Вооружённый', 'Armed Man')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    import::fill_place_keys(&pool, "en").await.unwrap();
+    let old = |sql: &'static str| sqlx::query(sql);
+    for q in [
+        "INSERT INTO translators.proposals (id, edit_key, text, source, author_id, story_id, line, part, by_place)
+         VALUES (1001, 'Hello.', 'Здравствуй.', 'own', $1, 's2', 7, 0, FALSE)",
+        "INSERT INTO translators.proposals (id, edit_key, text, source, author_id, story_id, line, part, context, approved_by, approved_at, by_place)
+         VALUES (1002, 'Hello.', 'Хай.', 'own', $2, 's3', 2, 0, TRUE, $3, NOW(), FALSE)",
+        "INSERT INTO translators.proposal_versions (proposal_id, text, source, author_id) VALUES (1001, 'Здравствуй.', 'own', $1)",
+        "INSERT INTO translators.agreements (edit_key, proposal_id, user_id, variant, by_place) VALUES ('Hello.', 1001, $2, 'proposal', FALSE)",
+        "INSERT INTO translators.comments (edit_key, text, author_id, story_id, line, part, kind, proposal_id, by_place)
+         VALUES ('Hello.', 'Слишком официально?', $2, 's2', 7, 0, 'remark', 1001, FALSE)",
+        "INSERT INTO translators.comments (edit_key, text, author_id, story_id, line, part, kind, by_place)
+         VALUES ('Bye.', 'Заметка.', $1, 's1', 5, 0, 'note', FALSE)",
+        "INSERT INTO translators.approvals (edit_key, text, approved_by, story_id, line, part, variant, by_place)
+         VALUES ('Hello.', 'Привет.', $3, 's1', 1, 0, 'game', FALSE)",
+        "INSERT INTO translators.approvals (edit_key, text, approved_by, story_id, line, part, variant, by_place)
+         VALUES ('cn:s5#1.0', 'Машинный.', $3, 's5', 1, 0, 'ai', FALSE)",
+        "INSERT INTO translators.approvals (edit_key, text, approved_by, story_id, line, part, variant, by_place)
+         VALUES ('Armed Man', 'Вооружённый', $3, 's6', 1, 0, 'game', FALSE)",
+        "INSERT INTO translators.proposals (id, edit_key, text, source, author_id, story_id, line, part, by_place)
+         VALUES (1003, 'Gone line.', 'Ушло.', 'own', $1, 's9', 1, 0, FALSE)",
+    ] {
+        old(q).bind(a).bind(b).bind(lead).execute(&pool).await.unwrap();
+    }
+
+    let s = moving::run(&pool).await.unwrap();
+    assert_eq!(s.proposals, 1);
+    // s3 has Boris's own proposal (only here): Anna's goes to s1 and s2.
+    assert_eq!(s.proposal_places, 3);
+    assert_eq!(s.context, 1);
+    assert_eq!(s.approvals, 2);
+    assert_eq!(
+        s.already, 1,
+        "the CN-only line's approval is its place's already"
+    );
+    assert_eq!(s.game_old, 1);
+    // s1 and s2 show «Привет.» (the game approved), s3 has its own approval.
+    assert_eq!(s.game_same, 2);
+    assert_eq!(s.approval_taken, 1);
+    assert_eq!(s.unmoved, 1);
+    let rows: Vec<(i64, String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT id, edit_key, text, batch_id FROM translators.proposals
+         WHERE author_id = $1 AND by_place ORDER BY edit_key",
+    )
+    .bind(a)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let keys: Vec<&str> = rows.iter().map(|r| r.1.as_str()).collect();
+    assert_eq!(keys, ["line:s1#1.0", "line:s2#7.0", "line:s3#2.0"]);
+    // The original stays at its own line; the copies share a batch.
+    let own = rows.iter().find(|r| r.1 == "line:s2#7.0").unwrap();
+    assert_eq!(own.0, 1001);
+    assert!(rows.iter().all(|r| r.3.is_some() && r.3 == own.3));
+    let versions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM translators.proposal_versions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(versions, 3);
+    let votes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM translators.agreements WHERE by_place AND variant = 'proposal'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(votes, 3);
+    let comments: Vec<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT edit_key, proposal_id FROM translators.comments WHERE by_place ORDER BY edit_key",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(comments.len(), 4);
+    assert!(
+        comments
+            .iter()
+            .any(|c| c.0 == "line:s1#5.0" && c.1.is_none())
+    );
+    // Boris's proposal for s3 is approved there; the lines show it.
+    let approvals: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT edit_key, variant, text FROM translators.approvals ORDER BY edit_key",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        approvals,
+        [
+            ("cn:s5#1.0".into(), "ai".into(), "Машинный.".into()),
+            ("line:s1#1.0".into(), "game".into(), "Привет.".into()),
+            ("line:s2#7.0".into(), "game".into(), "Привет.".into()),
+            ("line:s3#2.0".into(), "proposal".into(), "Хай.".into()),
+            ("line:s6#1.0".into(), "old".into(), "Вооружённый".into()),
+        ]
+    );
+    let mut s3 = tdb::story_lines(&pool, "en", "s3", true).await.unwrap();
+    edits::attach(&pool, "s3", &mut s3).await.unwrap();
+    assert_eq!(s3[0].status, "approved");
+    // The game's text changes at s2: its «as in the game» is outdated, s1's is not.
+    sqlx::query("UPDATE translators.story_lines SET ru_game = 'Приветик.' WHERE story_id = 's2'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    db::mark_outdated(&pool).await.unwrap();
+    let outdated: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT edit_key, outdated_at IS NOT NULL FROM translators.approvals WHERE variant = 'game' ORDER BY edit_key",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        outdated,
+        [("line:s1#1.0".into(), false), ("line:s2#7.0".into(), true)]
+    );
+    // A second run moves nothing; what it could not place is listed again.
+    let again = moving::run(&pool).await.unwrap();
+    assert_eq!(
+        again.proposals + again.context + again.approvals + again.comments,
+        0
+    );
+    let left = moving::moved(&pool).await.unwrap();
+    assert_eq!(left.items.len(), 1);
+    assert_eq!(left.items[0].reason, "place_gone");
+    assert_eq!(left.summary.unwrap().proposals, 0);
+    drop_db(pool, name).await;
+}

@@ -202,6 +202,20 @@ fn place_text_sql(k: &str) -> String {
     )
 }
 
+/// SQL for the game's Russian at the place a key names (the textmap's, else the
+/// old dictionaries'): what «как в игре» approves there.
+fn place_ru_sql(k: &str) -> String {
+    format!(
+        "COALESCE((SELECT s.ru_game FROM translators.story_lines s WHERE s.server = '{SERVER}' AND s.place_key = {k} LIMIT 1),
+                  (SELECT CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END
+                   FROM translators.text_places p
+                   JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
+                   WHERE p.server = '{SERVER}' AND p.place_key = {k} LIMIT 1),
+                  (SELECT t.ru FROM translators.texts t WHERE {k} LIKE 'text:%' AND t.server = '{SERVER}'
+                     AND md5(t.edit_key) = substr({k}, 6)))"
+    )
+}
+
 /// The place a key names: a story line's position, else the text's place (`@text`).
 pub async fn place_of_key(pool: &PgPool, key: &str) -> Result<EditPlace, sqlx::Error> {
     let at: Option<(String, i32, i16)> = sqlx::query_as(
@@ -1556,6 +1570,12 @@ struct EditRowDb {
     batch_kind: Option<String>,
     batch_from: Option<String>,
     batch_to: Option<String>,
+    at_section: Option<String>,
+    at_object_id: Option<String>,
+    at_object_en: Option<String>,
+    at_field: Option<String>,
+    at_idx: Option<i16>,
+    at_note: Option<String>,
 }
 
 /// "My edits": the caller's live proposals (or everyone's), newest first.
@@ -1572,7 +1592,9 @@ pub async fn edit_rows(pool: &PgPool, author: Option<Uuid>) -> Result<Vec<EditRo
                              THEN i.text = p.text AND i.story_id = p.story_id AND i.line = p.line AND i.part = p.part
                              ELSE i.story_id IS NULL AND i.text = a.text END
                   ORDER BY r.id DESC LIMIT 1) AS released_in,
-                b.id AS batch_id, b.kind AS batch_kind, b.word_from AS batch_from, b.word_to AS batch_to
+                b.id AS batch_id, b.kind AS batch_kind, b.word_from AS batch_from, b.word_to AS batch_to,
+                tp.section AS at_section, tp.object_id AS at_object_id, tp.object_en AS at_object_en,
+                tp.field AS at_field, tp.idx AS at_idx, tp.note AS at_note
          FROM translators.proposals p
          LEFT JOIN translators.proposal_batches b ON b.id = p.batch_id
          JOIN users u ON u.id = p.author_id
@@ -1599,6 +1621,9 @@ pub async fn edit_rows(pool: &PgPool, author: Option<Uuid>) -> Result<Vec<EditRo
              ON here.server = $1 AND here.story_id = p.story_id AND here.line = p.line
             AND here.part = p.part
          LEFT JOIN translators.approvals a ON a.edit_key = p.edit_key
+         LEFT JOIN LATERAL (SELECT q.section, q.object_id, q.object_en, q.field, q.idx, q.note
+                            FROM translators.text_places q
+                            WHERE q.server = $1 AND q.place_key = p.edit_key LIMIT 1) tp ON TRUE
          WHERE p.deleted_at IS NULL AND ($2::uuid IS NULL OR p.author_id = $2)
          ORDER BY p.updated_at DESC
          LIMIT 2000"
@@ -1654,6 +1679,20 @@ pub async fn edit_rows(pool: &PgPool, author: Option<Uuid>) -> Result<Vec<EditRo
                 }),
                 state: state.to_owned(),
                 places: i32::try_from(r.places).unwrap_or(i32::MAX),
+                at: r
+                    .at_section
+                    .map(|section| crate::translators::texts::dto::TextAt {
+                        section,
+                        story_id: None,
+                        line: None,
+                        part: None,
+                        ord: None,
+                        object_id: r.at_object_id,
+                        object_en: r.at_object_en,
+                        field: r.at_field,
+                        idx: r.at_idx,
+                        note: r.at_note.unwrap_or_default(),
+                    }),
             }
         })
         .collect())
@@ -1665,8 +1704,19 @@ pub async fn edit_rows(pool: &PgPool, author: Option<Uuid>) -> Result<Vec<EditRo
 pub async fn mark_outdated(pool: &PgPool) -> Result<(), sqlx::Error> {
     let now = place_text_sql("y.edit_key");
     for table in ["proposals", "approvals", "comments"] {
+        // «As in the game» holds while the game shows that text at the place.
+        let (game, ru) = if table == "approvals" {
+            (
+                "WHEN t.by_place AND t.variant = 'game' AND x.now IS NOT NULL
+                       AND t.text IS DISTINCT FROM x.ru THEN COALESCE(t.outdated_at, NOW())",
+                place_ru_sql("y.edit_key"),
+            )
+        } else {
+            ("", "NULL::text".to_owned())
+        };
         sqlx::query(&format!(
             "UPDATE translators.{table} t SET outdated_at = CASE
+                 {game}
                  WHEN x.now IS NOT NULL AND x.now = COALESCE(t.text_key, x.now) THEN NULL
                  WHEN x.now IS NOT NULL THEN COALESCE(t.outdated_at, NOW())
                  WHEN (EXISTS (SELECT 1 FROM translators.story_lines s
@@ -1674,7 +1724,7 @@ pub async fn mark_outdated(pool: &PgPool) -> Result<(), sqlx::Error> {
                      OR EXISTS (SELECT 1 FROM translators.texts x
                                 WHERE x.server = $1 AND x.edit_key = t.edit_key))
                  THEN NULL ELSE COALESCE(t.outdated_at, NOW()) END
-             FROM (SELECT y.ctid AS id, {now_y} AS now FROM translators.{table} y) x
+             FROM (SELECT y.ctid AS id, {now_y} AS now, {ru} AS ru FROM translators.{table} y) x
              WHERE x.id = t.ctid",
             now_y = now,
         ))

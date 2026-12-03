@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-03T20:35:10.608Z",
+    "generatedAt": "2026-12-03T22:25:47.900Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -54305,6 +54305,13 @@
             "placeholders": []
         },
         {
+            "key": "translators.admin.import.phase.moving",
+            "namespace": "translators",
+            "source_text": "moving the old edits to their places",
+            "description": "Import step.",
+            "placeholders": []
+        },
+        {
             "key": "translators.admin.import.phase.problems",
             "namespace": "translators",
             "source_text": "working out the texts' problems",
@@ -54368,6 +54375,98 @@
             "placeholders": [
                 "count"
             ]
+        },
+        {
+            "key": "translators.admin.moved.kind.approval",
+            "namespace": "translators",
+            "source_text": "Approval",
+            "description": "Admin tab, not moved: kind.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.kind.comment",
+            "namespace": "translators",
+            "source_text": "Comment",
+            "description": "Admin tab, not moved: kind.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.kind.proposal",
+            "namespace": "translators",
+            "source_text": "Proposal",
+            "description": "Admin tab, not moved: kind.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.kind.release",
+            "namespace": "translators",
+            "source_text": "Released in a pack",
+            "description": "Admin tab, not moved: kind.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.left",
+            "namespace": "translators",
+            "source_text": "Not moved ({count}): they stay as they were and are not shown on the lines; the next import tries again.",
+            "description": "Admin tab: above the list of edits the move left.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.admin.moved.none",
+            "namespace": "translators",
+            "source_text": "Everything moved.",
+            "description": "Admin tab: the move left nothing.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.reason.decided",
+            "namespace": "translators",
+            "source_text": "Every place has been approved since",
+            "description": "Admin tab, not moved: why.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.reason.place_gone",
+            "namespace": "translators",
+            "source_text": "No place shows this English any more, and its own line is gone",
+            "description": "Admin tab, not moved: why.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.reason.taken",
+            "namespace": "translators",
+            "source_text": "The author has a proposal of their own at every place already",
+            "description": "Admin tab, not moved: why.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.summary",
+            "namespace": "translators",
+            "source_text": "{date}: {proposals} proposals for every place became {places}, one per place; {context} for one place moved to it; {approvals} approvals became {approvalPlaces} (“as in the game”: {same} the same text, {old} the old pack where the textmap has none, {outdated} outdated — the game shows another text, look at them); comments and notes {comments}, votes {votes}; not moved {unmoved}.",
+            "description": "Admin tab: what the move did, with its date.",
+            "placeholders": [
+                "approvalPlaces",
+                "approvals",
+                "comments",
+                "context",
+                "date",
+                "old",
+                "outdated",
+                "places",
+                "proposals",
+                "same",
+                "unmoved",
+                "votes"
+            ]
+        },
+        {
+            "key": "translators.admin.moved.title",
+            "namespace": "translators",
+            "source_text": "Moving the edits to their places",
+            "description": "Admin tab, Maintenance: heading of the move of the edits made before each place had its own (one for every place of an English).",
+            "placeholders": []
         },
         {
             "key": "translators.admin.notMember",
@@ -55593,10 +55692,9 @@
         {
             "key": "translators.batch.all",
             "namespace": "translators",
-            "source_text": "Moved to its places: “{to}” (was one proposal for every place of “{from}”)",
-            "description": "Edits list: one row for a proposal for every place of an English, moved to one proposal per place.",
+            "source_text": "Moved to its places: “{to}”",
+            "description": "Edits list: one row for a proposal that held for every place of an English, moved to one proposal per place ({from} is the English, not shown).",
             "placeholders": [
-                "from",
                 "to"
             ]
         },

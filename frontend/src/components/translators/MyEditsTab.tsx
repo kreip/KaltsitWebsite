@@ -36,6 +36,7 @@ import type { EditRow } from "#/types/generated/EditRow";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
 import { ExportDialog } from "./ExportDialog";
 import { cleanText, diffLabels, exportsForGame, isLead, marksReleases, PlacesDialog, RejectDialog, TagsWarning, useDecide, useEditMutation, useEditorTools } from "./LineEdits";
+import { GamePlace } from "./PlaceWords";
 import { StoryText } from "./StoryText";
 import { useStoryNames } from "./storyNames";
 import { TextDiff } from "./TextDiff";
@@ -46,6 +47,11 @@ import { ViewItem } from "./ViewMenu";
 import { plainText, TEXT_PLACE } from "./where";
 
 type T = TypedT<typeof messages>;
+
+/** A batch's word or text in its title: a moved proposal's English and text can be pages long. */
+function shortTitle(text: string): string {
+    return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+}
 
 /** A batch's title by its kind: a word replaced, the glossary's form put in, one proposal at every
  * place of an English («Тот же английский…»), a proposal for every place moved to its places (пункт 27). */
@@ -171,7 +177,8 @@ function Where({ row, nickname, t }: { row: EditRow; nickname: string; t: T }): 
     if (place.storyId === TEXT_PLACE)
         return (
             <span className="flex flex-col gap-0.5">
-                <Link to="/translators" search={{ tab: "search", q: plainText(row.proposal.editKey) }} className="underline-offset-4 hover:underline">
+                {row.at ? <GamePlace section={row.at.section} objectId={row.at.objectId} objectEn={row.at.objectEn} field={row.at.field} idx={row.at.idx} note={row.at.note} editKey={row.proposal.editKey} t={t} /> : null}
+                <Link to="/translators" search={{ tab: "search", q: plainText(row.en) }} className="text-muted-foreground text-xs underline-offset-4 hover:underline">
                     {t("where.text")}
                 </Link>
                 {row.places > 1 ? <PlacesDialog place={row.proposal.place} count={row.places} after={row.proposal.text} nickname={nickname} t={t} /> : null}
@@ -446,9 +453,9 @@ function BatchRow({ batch, rows, lead, open, onToggle, ticked, onTick, t }: { ba
             {lead ? <TableCell className="py-1.5 align-top">{waiting.length > 0 ? <Checkbox checked={ticked} onCheckedChange={(v) => onTick(v === true)} aria-label={t("batch.tick")} /> : null}</TableCell> : null}
             <TableCell colSpan={5} className="whitespace-normal py-1.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <Button variant="ghost" size="sm" className="h-auto px-1 py-0.5 font-medium" aria-expanded={open} onClick={onToggle}>
+                    <Button variant="ghost" size="sm" className="h-auto whitespace-normal px-1 py-0.5 text-left font-medium" aria-expanded={open} onClick={onToggle}>
                         {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-                        {t(BATCH_TITLE[batch.kind] ?? "batch.word", { from: batch.from, to: batch.to })}
+                        {t(BATCH_TITLE[batch.kind] ?? "batch.word", { from: shortTitle(batch.from), to: shortTitle(batch.to) })}
                     </Button>
                     <span className="text-muted-foreground text-xs">{t("batch.count", { entries: rows.length, places: f.number(places) })}</span>
                     <span className="flex flex-wrap gap-1">

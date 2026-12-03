@@ -1117,6 +1117,12 @@ async fn import_now(state: &AppState, sources: Sources) -> Result<(), ApiError> 
     let summary = &built.summary;
     phase("storing");
     import::store(&state.db, SERVER, started_at, &built).await?;
+    // The edits made before пункт 27 go to their places (once; a later run finds none).
+    phase("moving");
+    let moved = edits::moving::run(&state.db).await?;
+    if moved.at > 0 && (moved.proposals + moved.approvals + moved.unmoved) > 0 {
+        tracing::info!(?moved, "translators: old edits moved to their places");
+    }
     edits::db::mark_outdated(&state.db).await?;
     // The glossary rides along: a failed download keeps the stored copy, and
     // the counts are redone over the new lines either way.

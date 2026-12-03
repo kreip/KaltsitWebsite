@@ -435,6 +435,8 @@ pub struct EditRow {
     pub batch: Option<EditBatch>,
     /// Places holding the entry.
     pub places: i32,
+    /// A game data place: which object and field (the story's lines have `proposal.place`).
+    pub at: Option<crate::translators::texts::dto::TextAt>,
 }
 
 /// A replacement made at once ("Replace «Доберман» → «Доберманн» in N more lines").

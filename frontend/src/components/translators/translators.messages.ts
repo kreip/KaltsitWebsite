@@ -2299,6 +2299,7 @@ export const messages = {
     "admin.import.phase.starting": { text: "starting", description: "Import step." },
     "admin.import.phase.reading": { text: "reading the scripts, the dictionaries and the game data", description: "Import step." },
     "admin.import.phase.storing": { text: "storing the lines and the texts", description: "Import step." },
+    "admin.import.phase.moving": { text: "moving the old edits to their places", description: "Import step." },
     "admin.import.phase.glossary": { text: "downloading the glossary and counting", description: "Import step." },
     "admin.import.phase.problems": { text: "working out the texts' problems", description: "Import step." },
     "admin.import.error": {
@@ -2759,6 +2760,50 @@ export const messages = {
         text: "No edits in this state",
         description: "Edits tab: the chosen state chip has no rows.",
     },
+    "admin.moved.title": {
+        text: "Moving the edits to their places",
+        description: "Admin tab, Maintenance: heading of the move of the edits made before each place had its own (one for every place of an English).",
+    },
+    "admin.moved.summary": {
+        text: "{date}: {proposals} proposals for every place became {places}, one per place; {context} for one place moved to it; {approvals} approvals became {approvalPlaces} (“as in the game”: {same} the same text, {old} the old pack where the textmap has none, {outdated} outdated — the game shows another text, look at them); comments and notes {comments}, votes {votes}; not moved {unmoved}.",
+        description: "Admin tab: what the move did, with its date.",
+    },
+    "admin.moved.none": {
+        text: "Everything moved.",
+        description: "Admin tab: the move left nothing.",
+    },
+    "admin.moved.left": {
+        text: "Not moved ({count}): they stay as they were and are not shown on the lines; the next import tries again.",
+        description: "Admin tab: above the list of edits the move left.",
+    },
+    "admin.moved.kind.proposal": {
+        text: "Proposal",
+        description: "Admin tab, not moved: kind.",
+    },
+    "admin.moved.kind.approval": {
+        text: "Approval",
+        description: "Admin tab, not moved: kind.",
+    },
+    "admin.moved.kind.comment": {
+        text: "Comment",
+        description: "Admin tab, not moved: kind.",
+    },
+    "admin.moved.kind.release": {
+        text: "Released in a pack",
+        description: "Admin tab, not moved: kind.",
+    },
+    "admin.moved.reason.place_gone": {
+        text: "No place shows this English any more, and its own line is gone",
+        description: "Admin tab, not moved: why.",
+    },
+    "admin.moved.reason.taken": {
+        text: "The author has a proposal of their own at every place already",
+        description: "Admin tab, not moved: why.",
+    },
+    "admin.moved.reason.decided": {
+        text: "Every place has been approved since",
+        description: "Admin tab, not moved: why.",
+    },
     "admin.test.title": {
         text: "Test edits ({count})",
         description: "Admin tab, Maintenance: heading of the development account's edits (only with the development sign-in on).",
@@ -2828,8 +2873,8 @@ export const messages = {
         description: "Edits list: one row for the proposals written at once at the places of one English («replace it there too»).",
     },
     "batch.all": {
-        text: "Moved to its places: “{to}” (was one proposal for every place of “{from}”)",
-        description: "Edits list: one row for a proposal for every place of an English, moved to one proposal per place.",
+        text: "Moved to its places: “{to}”",
+        description: "Edits list: one row for a proposal that held for every place of an English, moved to one proposal per place ({from} is the English, not shown).",
     },
     "batch.word": {
         text: "Replacement “{from}” → “{to}”",

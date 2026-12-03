@@ -773,6 +773,28 @@ pub async fn test_edits(
     }))
 }
 
+/// The move of the edits made before пункт 27 to their places: the last
+/// run's counts and the rows it could not place, with why. Admins only.
+#[utoipa::path(
+    get,
+    path = "/translators/admin/moved",
+    tag = "translators",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "The move's counts and what it left.", body = super::edits::moving::MovedEdits),
+        (status = 401, response = crate::app::openapi::responses::Unauthorized),
+        (status = 403, response = crate::app::openapi::responses::Forbidden),
+        (status = 500, response = crate::app::openapi::responses::InternalError)
+    )
+)]
+pub async fn moved_edits(
+    State(state): State<AppState>,
+    auth: MaybeAuthUser,
+) -> Result<Json<super::edits::moving::MovedEdits>, ApiError> {
+    require_admin(&state, &auth).await?;
+    Ok(Json(super::edits::moving::moved(&state.db).await?))
+}
+
 /// Delete the chosen test edits: an approved proposal is withdrawn first
 /// (logged as by the admin), then soft-deleted; an approval goes. Only the
 /// development account's own edits; admins only, with the development

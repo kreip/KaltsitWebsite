@@ -6,6 +6,7 @@
 
 pub mod db;
 pub mod dto;
+pub mod moving;
 pub mod routes;
 pub mod status;
 

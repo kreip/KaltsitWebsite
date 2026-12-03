@@ -34,6 +34,7 @@ import type { LinePick } from "#/types/generated/LinePick";
 import type { LoginResponse } from "#/types/generated/LoginResponse";
 import type { MatchingLines } from "#/types/generated/MatchingLines";
 import type { MemberRow } from "#/types/generated/MemberRow";
+import type { MovedEdits } from "#/types/generated/MovedEdits";
 import type { NameRu } from "#/types/generated/NameRu";
 import type { ObjectLines } from "#/types/generated/ObjectLines";
 import type { OldPackLines } from "#/types/generated/OldPackLines";
@@ -712,6 +713,17 @@ export const getTestEditsFn = createServerFn({ method: "GET" }).handler(async ()
 /** The development account's edits (Admin tab → Maintenance → Test edits). */
 export function testEditsQueryOptions() {
     return queryOptions({ queryKey: [...ADMIN_QUERY_ROOT, "test-edits"], queryFn: () => getTestEditsFn(), staleTime: 0 });
+}
+
+/** The move of the edits made before пункт 27 to their places: counts and what was left (an admin). */
+export const getMovedEditsFn = createServerFn({ method: "GET" }).handler(async (): Promise<MovedEdits> => {
+    const res = await send("/translators/admin/moved", "GET");
+    return (await res.json()) as MovedEdits;
+});
+
+/** Admin tab → Maintenance → «Перенос правок на места». */
+export function movedEditsQueryOptions() {
+    return queryOptions({ queryKey: [...ADMIN_QUERY_ROOT, "moved"], queryFn: () => getMovedEditsFn(), staleTime: 0 });
 }
 
 export const deleteTestEditsFn = createServerFn({ method: "POST" })

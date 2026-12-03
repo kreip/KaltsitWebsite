@@ -13023,6 +13023,41 @@
         ]
       }
     },
+    "/api/translators/admin/moved": {
+      "get": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "The move of the edits made before пункт 27 to their places: the last\nrun's counts and the rows it could not place, with why. Admins only.",
+        "operationId": "moved_edits",
+        "responses": {
+          "200": {
+            "description": "The move's counts and what it left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovedEdits"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/translators/admin/requests": {
       "get": {
         "tags": [
@@ -25543,6 +25578,17 @@
           "places"
         ],
         "properties": {
+          "at": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TextAt",
+                "description": "A game data place: which object and field (the story's lines have `proposal.place`)."
+              }
+            ]
+          },
           "batch": {
             "oneOf": [
               {
@@ -30471,6 +30517,147 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "MoveSummary": {
+        "type": "object",
+        "description": "What one move did. Stored when it moved anything; shown on the Admin tab.",
+        "required": [
+          "at",
+          "proposals",
+          "proposalPlaces",
+          "proposalTaken",
+          "context",
+          "deleted",
+          "approvals",
+          "approvalPlaces",
+          "approvalTaken",
+          "gameSame",
+          "gameOld",
+          "gameOutdated",
+          "comments",
+          "votes",
+          "log",
+          "releases",
+          "already",
+          "unmoved"
+        ],
+        "properties": {
+          "already": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows keyed by their place already (a CN-only story's lines): only marked."
+          },
+          "approvalPlaces": {
+            "type": "integer",
+            "format": "int64",
+            "description": "…into this many, one per place."
+          },
+          "approvalTaken": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Places approved anew already (their approval kept)."
+          },
+          "approvals": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Approvals moved…"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When (unix seconds)."
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Comments and notes, as rows written."
+          },
+          "context": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proposals «only here» moved to their place."
+          },
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Deleted proposals moved to their place (kept for the history)."
+          },
+          "gameOld": {
+            "type": "integer",
+            "format": "int64",
+            "description": "«As in the game» where the textmap has no translation: the old pack approved."
+          },
+          "gameOutdated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "«As in the game» where the game's text is another now: outdated, to look at."
+          },
+          "gameSame": {
+            "type": "integer",
+            "format": "int64",
+            "description": "«As in the game» where the game's text is the approved one."
+          },
+          "log": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Log rows written."
+          },
+          "proposalPlaces": {
+            "type": "integer",
+            "format": "int64",
+            "description": "…into this many proposals, one per place (the original counted)."
+          },
+          "proposalTaken": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Places where the author had a proposal of their own already (kept)."
+          },
+          "proposals": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proposals «for all places» moved…"
+          },
+          "releases": {
+            "type": "integer",
+            "format": "int64",
+            "description": "«Вышло в паке» rows written."
+          },
+          "unmoved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows left unmoved (listed)."
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Votes («согласен»), as rows written."
+          }
+        }
+      },
+      "MovedEdits": {
+        "type": "object",
+        "description": "The last move's counts and what it left.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmovedEdit"
+            }
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoveSummary"
+              }
+            ]
           }
         }
       },
@@ -42414,6 +42601,48 @@
           "AWAKE",
           "UNKNOWN"
         ]
+      },
+      "UnmovedEdit": {
+        "type": "object",
+        "description": "One row the move left: what, its English, its text and why.",
+        "required": [
+          "id",
+          "kind",
+          "en",
+          "reason"
+        ],
+        "properties": {
+          "en": {
+            "type": "string",
+            "description": "The English it was made for."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`proposal`, `approval`, `comment`, `release`."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`place_gone` (no place shows this English and its own line is gone),\n`taken` (the author has proposals at every place already),\n`decided` (every place is approved anew)."
+          },
+          "refId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The proposal's or comment's id."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "UnresolvedSupporter": {
         "type": "object",

@@ -17,8 +17,8 @@ pub mod glossary;
 pub mod import;
 pub mod routes;
 pub mod site_texts;
-pub mod texts;
 pub mod textmap;
+pub mod texts;
 pub mod tracker;
 
 use axum::extract::DefaultBodyLimit;
@@ -67,6 +67,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::admin_run_import, admin::admin_import_status))
         .routes(routes!(admin::refresh_site_texts))
         .routes(routes!(admin::test_edits))
+        .routes(routes!(admin::moved_edits))
         .routes(routes!(admin::delete_test_edits))
         .routes(routes!(admin::tag_words))
         .routes(routes!(textmap::upload::textmap_info))
