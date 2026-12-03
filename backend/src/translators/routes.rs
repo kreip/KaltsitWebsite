@@ -219,7 +219,6 @@ pub async fn story_lines(
     let member = require_reader(&state, &auth).await?;
     let mut lines = db::story_lines(&state.db, SERVER, &story_id, true).await?;
     let (edits, outdated) = edits::attach(&state.db, &story_id, &mut lines).await?;
-    super::texts::speakers::fill(&state.db, SERVER, &mut lines, &edits).await?;
     let places: Vec<edits::dto::EditPlace> = lines
         .iter()
         .map(|l| edits::dto::EditPlace {
@@ -552,10 +551,10 @@ async fn term_lines(
         Option<chrono::DateTime<chrono::Utc>>,
     );
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT l.story_id, l.line, l.part, l.ord, l.edit_key, l.en, l.ru_game,
+        "SELECT l.story_id, l.line, l.part, l.ord, COALESCE(l.place_key, l.edit_key), l.en, l.ru_game,
                 COALESCE(a.text, p.text), COALESCE(a.approved_at, p.approved_at)
          FROM translators.story_lines l
-         LEFT JOIN translators.approvals a ON a.edit_key = l.edit_key AND a.outdated_at IS NULL
+         LEFT JOIN translators.approvals a ON a.edit_key = COALESCE(l.place_key, l.edit_key) AND a.outdated_at IS NULL
          LEFT JOIN translators.proposals p ON p.context AND p.story_id = l.story_id AND p.line = l.line
               AND p.part = l.part AND p.approved_at IS NOT NULL AND p.deleted_at IS NULL AND p.rejected_at IS NULL
          WHERE l.server = $1 AND strpos(lower(l.en), lower($2)) > 0 ORDER BY l.story_id, l.ord",
@@ -586,7 +585,7 @@ async fn term_lines(
 
 /// Put the glossary's form into every line of a term that writes it another
 /// way (one of the "As in the game" variants), in the same case, as the
-/// caller's proposals — one per entry, for every place of it. Without
+/// caller's proposals — one per line (one proposal = one place). Without
 /// `apply` only lists them; a line whose case is not sure is left to a
 /// person. Members only.
 #[utoipa::path(
@@ -629,16 +628,9 @@ pub async fn fix_glossary_variant(
                 .collect::<Vec<_>>(),
         )
     });
-    let keys: Vec<String> = rows
-        .iter()
-        .map(|r| r.edit_key.clone())
-        .collect::<std::collections::HashSet<_>>()
-        .into_iter()
-        .collect();
-    let counts = edits::db::place_counts(&state.db, &keys).await?;
     let mut lines = Vec::new();
     let mut unsure = 0;
-    // One proposal per entry: the first sure line of it.
+    // One proposal per place (each line is a place of its own).
     let mut per_key: std::collections::HashMap<&str, (&TermLine, String)> =
         std::collections::HashMap::new();
     for (row, fix) in rows.iter().zip(&fixes) {
@@ -668,7 +660,7 @@ pub async fn fix_glossary_variant(
             text: text.to_owned(),
             result: fix.clone(),
             approved: row.approved_at.is_some(),
-            places: counts.get(&row.edit_key).copied().unwrap_or(1).max(1),
+            places: 1,
         });
     }
     let mut created = 0;
@@ -764,7 +756,9 @@ pub async fn replace_word(
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT t.id, t.edit_key, md5(t.edit_key), t.en, t.ru, a.text, t.places, 'story' = ANY(t.sections)
          FROM translators.texts t
-         LEFT JOIN translators.approvals a ON a.edit_key = t.edit_key AND a.outdated_at IS NULL
+         LEFT JOIN LATERAL (SELECT x.text FROM translators.approvals x
+                            WHERE x.text_key = t.edit_key AND x.by_place AND x.outdated_at IS NULL
+                            ORDER BY x.approved_at DESC LIMIT 1) a ON TRUE
          WHERE t.server = $1 AND t.fold LIKE '%' || $2 || '%'
          ORDER BY ('story' = ANY(t.sections)) DESC, t.id",
     )
@@ -822,8 +816,9 @@ pub async fn replace_word(
     let mut unsure = 0;
     let mut created = 0;
     let mut ids: Vec<i64> = Vec::new();
+    let mut chosen: Vec<(String, String, String)> = Vec::new();
     for (row, text, result) in &found {
-        let (id, key, md5, en, _, approved, places, _) = row;
+        let (id, key, _, en, _, approved, places, _) = row;
         let at = first.get(key.as_str());
         let (story_id, ord) = at.map_or(
             (edits::dto::TEXT_PLACE, i32::try_from(*id).unwrap_or(0)),
@@ -852,23 +847,43 @@ pub async fn replace_word(
         let (true, true, Some(result)) = (input.apply, picked, result.clone().or(written)) else {
             continue;
         };
-        let Some(clean) = edits::status::clean_text(&result) else {
-            continue;
-        };
-        let place = match at {
-            Some(&(s, line, part, _)) => edits::dto::EditPlace {
-                story_id: s.to_owned(),
-                line,
-                part,
-                edit_key: None,
-            },
-            None => edits::dto::EditPlace::text_by_md5(key, md5),
-        };
-        ids.push(
-            edits::db::upsert_proposal(&state.db, key, &place, &clean, "own", false, None, me.id)
+        chosen.push((key.clone(), text.clone(), result));
+    }
+    // A proposal at every place of each chosen English (one proposal = one place): the line's
+    // result where the place shows the line's text, else the word replaced in the place's own.
+    if !chosen.is_empty() {
+        let englishes: Vec<String> = chosen.iter().map(|c| c.0.clone()).collect();
+        let places = edits::db::places_of_texts(&state.db, &englishes).await?;
+        let by_en: std::collections::HashMap<&str, (&String, &String)> = chosen
+            .iter()
+            .map(|(k, t, r)| (k.as_str(), (t, r)))
+            .collect();
+        let writes: Vec<(&edits::db::TextPlace, String)> =
+            glossary::fix::with_known(glossary::fix::known_words(&terms), || {
+                places
+                    .iter()
+                    .filter_map(|p| {
+                        let (text, result) = by_en.get(p.english.as_str())?;
+                        let here = p.ru.as_deref()?;
+                        let new = if here == text.as_str() {
+                            (*result).clone()
+                        } else {
+                            glossary::fix::replace_word(here, from, to)??
+                        };
+                        let clean = edits::status::clean_text(&new)?;
+                        (clean != here).then_some((p, clean))
+                    })
+                    .collect()
+            });
+        for (p, clean) in writes {
+            ids.push(
+                edits::db::upsert_proposal(
+                    &state.db, &p.key, &p.place, &clean, "own", false, None, me.id,
+                )
                 .await?,
-        );
-        created += 1;
+            );
+            created += 1;
+        }
     }
     // One edit in the Edits list: approved or rejected whole.
     if !ids.is_empty() {
@@ -1233,9 +1248,7 @@ async fn run_export(
         return Err(ApiError::Forbidden);
     }
     let sources = Sources::from_env().map_err(ApiError::BadRequest)?;
-    let rows = export::rows(&state.db, review).await?;
-    let context = export::context_rows(&state.db, review).await?;
-    let only_here = export::only_here_rows(&state.db).await?;
+    let (rows, context, only_here) = export::collect(&state.db, review).await?;
     let keys: Vec<String> = rows.iter().map(|r| r.edit_key.clone()).collect();
     let places = export::places(&state.db, &keys).await?;
     // Each story's script file, as the bundles name it.

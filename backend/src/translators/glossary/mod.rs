@@ -603,7 +603,7 @@ pub async fn stat_lines(pool: &PgPool) -> Result<Vec<StatLine>, sqlx::Error> {
         "SELECT l.en, l.ru_game, l.speaker_en, l.speaker_cn,
                 COALESCE(a.text, p.text), COALESCE(a.approved_at, p.approved_at)
          FROM translators.story_lines l
-         LEFT JOIN translators.approvals a ON a.edit_key = l.edit_key AND a.outdated_at IS NULL
+         LEFT JOIN translators.approvals a ON a.edit_key = COALESCE(l.place_key, l.edit_key) AND a.outdated_at IS NULL
          LEFT JOIN translators.proposals p ON p.context AND p.story_id = l.story_id AND p.line = l.line
               AND p.part = l.part AND p.approved_at IS NOT NULL AND p.deleted_at IS NULL AND p.rejected_at IS NULL",
     )

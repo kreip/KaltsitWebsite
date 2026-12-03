@@ -66,7 +66,7 @@ import {
 import { LineHistoryDialog } from "./LineHistory";
 import { Marks } from "./Marks";
 import { OpenAll, RowToggle, useOpenRows } from "./openRows";
-import { MixedSpeakers, SpeakerName } from "./Speakers";
+import { SpeakerName } from "./Speakers";
 import { type IFind, StoryText } from "./StoryText";
 import { DISPLAYED_KINDS, describeCommands } from "./service";
 import { TextDiff } from "./TextDiff";
@@ -460,7 +460,6 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
             ) : null}
             {line.ruGameMatch === "lines" ? <span className="text-subtle-foreground text-xs">{t("ru.lineByLine")}</span> : null}
             <Terms terms={line.terms} t={t} />
-            <MixedSpeakers line={line} t={t} />
             {settled ? null : (
                 <Proposals {...notes} nickname={nickname} compare={showDiff} ruGame={line.ruGame} levelTexts={line.levelTexts} marks={(p) => marks(`proposal:${p.id}`)} onEdit={(p) => onEditor({ kind: "proposal", text: p.text, source: isVariantSource(p.source) ? p.source : "own", context: p.context, here: p.here })} />
             )}

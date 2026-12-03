@@ -45,7 +45,6 @@ import { Folded, isLong, useUnfolded } from "./LongText";
 import { NextUnchecked, TextCounts } from "./Overview";
 import { OpenAll, RowToggle, useOpenRows } from "./openRows";
 import { GamePlace } from "./PlaceWords";
-import { MixedNames } from "./Speakers";
 import { type IFind, StoryText } from "./StoryText";
 import { useStoryNames } from "./storyNames";
 import type { messages } from "./translators.messages";
@@ -56,7 +55,7 @@ type T = TypedT<typeof messages>;
 
 export const SEARCH_SECTIONS = ["story", "operators", "enemies", "stages", "items", "archives", "other"] as const;
 /** The states, then the problems of the texts not approved (`texts.problems` on the backend, with a count each). */
-export const SEARCH_STATUSES = ["unchecked", "proposed", "approved", "untranslated", "problems", "glossary", "brokenTag", "nickname", "noHighlight", "newlines", "longer", "gender", "mixedGender", "addressCn"] as const;
+export const SEARCH_STATUSES = ["unchecked", "proposed", "approved", "untranslated", "problems", "glossary", "brokenTag", "nickname", "noHighlight", "newlines", "longer", "gender", "addressCn"] as const;
 const STATES = 4;
 export type SearchSection = (typeof SEARCH_SECTIONS)[number];
 export type SearchStatus = (typeof SEARCH_STATUSES)[number];
@@ -170,7 +169,7 @@ function Results({ rows, edits, me, find, showVariants, showDiff, showCn, t }: I
     const opened = useOpenRows();
     const all = useContext(OpenAll);
     // Who says it, as in the story's table: the column is there once a story line or an operator's text is found.
-    const speakers = rows.some((r) => r.line.kind !== "text" || r.line.owner !== null || r.line.mixedSpeakers.length > 0);
+    const speakers = rows.some((r) => r.line.kind !== "text" || r.line.owner !== null);
     return (
         // Fixed widths: the Russian and the English share what the narrow columns leave, half each.
         <Table aria-label={t("search.table")} className="wrap-anywhere min-w-3xl table-fixed">
@@ -212,7 +211,7 @@ function Results({ rows, edits, me, find, showVariants, showDiff, showCn, t }: I
                             {speakers ? (
                                 <TableCell className={PROSE}>
                                     {/* A line of both genders is found at one of its places: name who says it, not that one alone. */}
-                                    {r.line.mixedSpeakers.length > 0 ? <MixedNames list={r.line.mixedSpeakers} t={t} /> : <Speaker line={r.line} t={t} />}
+                                    <Speaker line={r.line} t={t} />
                                 </TableCell>
                             ) : null}
                             <TableCell className={PROSE}>

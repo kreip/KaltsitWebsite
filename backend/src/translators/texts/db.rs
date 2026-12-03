@@ -171,21 +171,22 @@ fn whole_words(q: &str) -> String {
     out
 }
 
-/// Approved, or a text with no letter: checked by the system (t023).
-const APPROVED: &str = "(NOT t.lettered OR EXISTS (SELECT 1 FROM translators.approvals a WHERE a.edit_key = t.edit_key AND a.outdated_at IS NULL))";
-const PROPOSED: &str = "EXISTS (SELECT 1 FROM translators.proposals p WHERE p.edit_key = t.edit_key AND p.deleted_at IS NULL AND p.rejected_at IS NULL AND p.outdated_at IS NULL)";
+/// Approved at one of its places, or a text with no letter: checked by the system (t023).
+/// Edits are keyed by their place; `text_key` is the English they are for.
+const APPROVED: &str = "(NOT t.lettered OR EXISTS (SELECT 1 FROM translators.approvals a WHERE a.text_key = t.edit_key AND a.by_place AND a.outdated_at IS NULL))";
+const PROPOSED: &str = "EXISTS (SELECT 1 FROM translators.proposals p WHERE p.text_key = t.edit_key AND p.by_place AND p.deleted_at IS NULL AND p.rejected_at IS NULL AND p.outdated_at IS NULL)";
 
 /// A live proposal noticeably longer than the game's Russian (the page's
 /// rule: more than 15 % and more than 15 characters longer).
 const LONGER: &str = "(t.ru IS NOT NULL AND EXISTS (SELECT 1 FROM translators.proposals p
-     WHERE p.edit_key = t.edit_key AND p.deleted_at IS NULL AND p.rejected_at IS NULL AND p.outdated_at IS NULL
+     WHERE p.text_key = t.edit_key AND p.by_place AND p.deleted_at IS NULL AND p.rejected_at IS NULL AND p.outdated_at IS NULL
        AND char_length(p.text) - char_length(t.ru) > 15 AND char_length(p.text) > char_length(t.ru) * 1.15))";
 
 /// The condition of a problem status (never on an approved text: it was checked).
 fn problem_condition(status: &str) -> Option<String> {
     let what = match status {
         // Every error; «no highlight» is not one (the text is whole), nor the marks to look
-        // at (`gender`, `mixedGender`, `addressCn`: they can be wrong): each has its own item only.
+        // at (`gender`, `addressCn`: they can be wrong): each has its own item only.
         "problems" => format!(
             "(t.problems && ARRAY['{}']::text[] OR {LONGER})",
             super::problems::PROBLEMS
@@ -214,7 +215,6 @@ pub const PROBLEM_STATUSES: &[&str] = &[
     "newlines",
     "longer",
     "gender",
-    "mixedGender",
     "addressCn",
 ];
 
@@ -372,6 +372,8 @@ pub async fn search(
     let mut at: HashMap<String, Vec<TextAt>> = HashMap::new();
     let mut cn: HashMap<String, String> = HashMap::new();
     let mut tm: HashMap<String, String> = HashMap::new();
+    #[allow(clippy::type_complexity)]
+    let mut first: HashMap<String, (String, Option<Option<String>>)> = HashMap::new();
     if !keys.is_empty() {
         // Whether the textmap has each: one of its keys.
         let found: Vec<(String, String)> = sqlx::query_as(
@@ -389,8 +391,8 @@ pub async fn search(
         .await?;
         tm.extend(found);
         #[allow(clippy::type_complexity)]
-        let game: Vec<(String, String, String, String, String, i16, String, Option<String>)> = sqlx::query_as(
-            "SELECT edit_key, section, object_id, object_en, field, idx, note, cn FROM (
+        let game: Vec<(String, String, String, String, String, i16, String, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT edit_key, section, object_id, object_en, field, idx, note, cn, place_key, tm_key, ru FROM (
                  SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.edit_key ORDER BY p.section, p.object_id, p.ord) AS n
                  FROM translators.text_places p WHERE p.server = $1 AND p.edit_key = ANY($2)
              ) x WHERE n <= $3 ORDER BY edit_key, n",
@@ -400,9 +402,28 @@ pub async fn search(
         .bind(i64::try_from(PLACES_SHOWN).unwrap_or(3))
         .fetch_all(pool)
         .await?;
-        for (key, section, object_id, object_en, field, idx, note, place_cn) in game {
+        for (
+            key,
+            section,
+            object_id,
+            object_en,
+            field,
+            idx,
+            note,
+            place_cn,
+            place_key,
+            place_tm,
+            place_ru,
+        ) in game
+        {
             if let Some(c) = place_cn {
                 cn.entry(key.clone()).or_insert(c);
+            }
+            // The first place: where an edit of the found text is made.
+            if let Some(k) = place_key {
+                first
+                    .entry(key.clone())
+                    .or_insert((k, place_tm.is_some().then_some(place_ru)));
             }
             at.entry(key).or_default().push(TextAt {
                 section,
@@ -453,6 +474,8 @@ pub async fn search(
             at: at.remove(&r.edit_key).unwrap_or_default(),
             cn: cn.remove(&r.edit_key),
             tm_key: tm.remove(&r.edit_key),
+            place_key: first.get(&r.edit_key).map(|f| f.0.clone()),
+            ru_here: first.remove(&r.edit_key).and_then(|f| f.1),
             id: r.id,
             edit_key: r.edit_key,
             key_md5: r.key_md5,
@@ -633,8 +656,8 @@ pub async fn objects(
                     AND a.edit_key IS NULL AND k.edit_key IS NOT NULL)::int AS waiting
          FROM translators.text_places p
          {names}
-         LEFT JOIN translators.approvals a ON a.edit_key = p.edit_key AND a.outdated_at IS NULL
-         LEFT JOIN keyed k ON k.edit_key = p.edit_key
+         LEFT JOIN translators.approvals a ON a.edit_key = COALESCE(p.place_key, p.edit_key) AND a.outdated_at IS NULL
+         LEFT JOIN keyed k ON k.edit_key = COALESCE(p.place_key, p.edit_key)
          WHERE p.server = $1 AND p.section = $2
          GROUP BY 1 ORDER BY 1"
     ))
@@ -820,6 +843,7 @@ struct ObjectTextRow {
     cn: Option<String>,
     tm_key: Option<String>,
     ru_here: Option<String>,
+    place_key: Option<String>,
     #[sqlx(flatten)]
     hit: HitRow,
 }
@@ -836,13 +860,14 @@ pub async fn object_texts(
 ) -> Result<Vec<ObjectText>, sqlx::Error> {
     let key = object_key(section);
     let rows: Vec<ObjectTextRow> = sqlx::query_as(&format!(
-        "SELECT x.object_id, x.field, x.idx, x.note, x.cn, x.tm_key, x.ru_here, t.id, t.edit_key, md5(t.edit_key) AS key_md5, t.en, t.ru, t.ru_old, t.file,
+        "SELECT x.object_id, x.field, x.idx, x.note, x.cn, x.tm_key, x.ru_here, x.place_key, t.id, t.edit_key, md5(t.edit_key) AS key_md5, t.en, t.ru, t.ru_old, t.file,
                 t.plugin_role, t.ru_plugin, t.sections, t.places, '' AS status
          FROM (SELECT p.field, p.idx, p.edit_key, MIN(p.ord) AS ord, MIN(p.object_id) AS object_id,
                       COALESCE(string_agg(DISTINCT NULLIF(p.note, ''), ','), '') AS note,
                       (array_agg(p.cn ORDER BY p.ord) FILTER (WHERE p.cn IS NOT NULL))[1] AS cn,
-                      (array_agg(p.tm_key ORDER BY p.ord) FILTER (WHERE p.tm_key IS NOT NULL))[1] AS tm_key,
-                      (array_agg(p.ru ORDER BY p.ord) FILTER (WHERE p.tm_key IS NOT NULL))[1] AS ru_here
+                      (array_agg(p.tm_key ORDER BY p.ord))[1] AS tm_key,
+                      (array_agg(p.ru ORDER BY p.ord))[1] AS ru_here,
+                      (array_agg(p.place_key ORDER BY p.ord))[1] AS place_key
                FROM translators.text_places p
                WHERE p.server = $1 AND p.section = $2 AND {key} = $3
                GROUP BY p.field, p.idx, p.edit_key) x
@@ -862,10 +887,12 @@ pub async fn object_texts(
             idx: r.idx,
             note: r.note,
             tm_key: r.tm_key.clone(),
-            ru_here: r.ru_here,
+            ru_here: r.ru_here.clone(),
             hit: TextHit {
                 at: Vec::new(),
                 cn: r.cn,
+                place_key: r.place_key,
+                ru_here: r.tm_key.is_some().then_some(r.ru_here),
                 tm_key: r.tm_key,
                 id: r.hit.id,
                 edit_key: r.hit.edit_key,
@@ -1064,16 +1091,17 @@ pub async fn level_counts(
         .collect())
 }
 
-/// A template's skill level entries: `(edit_key, English, the game's Russian)`.
+/// A template's skill level places: `(place key, English, the game's Russian there)`.
 pub async fn level_entries(
     pool: &PgPool,
     server: &str,
     of_key: &str,
 ) -> Result<Vec<(String, String, Option<String>)>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT DISTINCT t.edit_key, t.en, t.ru FROM translators.text_places p
+        "SELECT p.place_key, t.en, CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END
+         FROM translators.text_places p
          JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
-         WHERE p.server = $1 AND p.of_key = $2 ORDER BY t.en",
+         WHERE p.server = $1 AND p.of_key = $2 AND p.place_key IS NOT NULL ORDER BY t.en, p.ord",
     )
     .bind(server)
     .bind(of_key)

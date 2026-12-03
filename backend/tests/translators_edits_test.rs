@@ -269,7 +269,8 @@ async fn proposals_votes_comments_and_outdated() {
     assert_eq!(mine.len(), 1);
     assert_eq!(mine[0].ru_game.as_deref(), Some("Привет."));
     assert_eq!(mine[0].state, "proposed");
-    assert_eq!(mine[0].places, 2);
+    // One proposal = one place (пункт 27).
+    assert_eq!(mine[0].places, 1);
     assert_eq!(
         mine[0].ord,
         Some(4),
@@ -614,7 +615,7 @@ async fn history_of_a_line() {
     .await
     .unwrap();
 
-    let events = db::history(&pool, "Hello.", &here, Some("Здравствуй."))
+    let events = db::history(&pool, "Hello.", "Hello.", &here, Some("Здравствуй."))
         .await
         .unwrap();
     let steps: Vec<(&str, Option<&str>, Option<&str>)> = events
@@ -630,9 +631,15 @@ async fn history_of_a_line() {
             ("game", Some("Привет."), Some("Здравствуй.")),
         ]
     );
-    let there = db::history(&pool, "Hello.", &place("s2", 9), Some("Здравствуй."))
-        .await
-        .unwrap();
+    let there = db::history(
+        &pool,
+        "Hello.",
+        "Hello.",
+        &place("s2", 9),
+        Some("Здравствуй."),
+    )
+    .await
+    .unwrap();
     assert!(
         there
             .iter()
@@ -1257,7 +1264,7 @@ async fn a_long_text_is_edited() {
             .is_none()
     );
     // It goes to only_here.tsv, never to the dictionaries or the story's lines.
-    let asked = backend::translators::export::only_here_rows(&pool)
+    let asked = backend::translators::export::only_here_rows(&pool, false)
         .await
         .unwrap();
     assert_eq!(asked.len(), 1);
@@ -1288,7 +1295,7 @@ async fn a_long_text_is_edited() {
     db::mark_outdated(&pool).await.unwrap();
     db::withdraw_key(&pool, &long, &here, lead).await.unwrap();
     assert!(
-        db::history(&pool, &long, &here, Some("Очень длинный текст."))
+        db::history(&pool, &long, &long, &here, Some("Очень длинный текст."))
             .await
             .unwrap()
             .len()
@@ -1414,5 +1421,122 @@ async fn the_old_pack_is_a_variant_where_the_textmap_has_no_translation() {
     assert_eq!(hello.approval.as_ref().unwrap().variant, "old");
     let bye = edits.iter().find(|e| e.edit_key == "Bye.").unwrap();
     assert_eq!(bye.proposals[0].source, "old");
+    drop_db(pool, name).await;
+}
+
+/// Пункт 27: one proposal = one place. Lines keyed by their place (the import's
+/// `place_key`) with the same English: a proposal at one stays there; the other
+/// gets its own; a place whose English changed outdates its own edits only; the
+/// export writes the majority's text to the dictionaries and the other place to
+/// the bundles' list.
+#[tokio::test]
+#[ignore = "creates and drops a database on the local Postgres"]
+async fn one_proposal_is_one_place() {
+    use backend::translators::{export, import};
+    let (pool, name) = fresh_db().await;
+    let a = user(&pool, "anna").await;
+    let lead = user(&pool, "lead").await;
+    line(&pool, "s1", 1, 0, "Hello.", "Привет.").await;
+    line(&pool, "s2", 7, 0, "Hello.", "Привет.").await;
+    line(&pool, "s3", 2, 0, "Hello.", "Привет.").await;
+    import::fill_place_keys(&pool, "en").await.unwrap();
+
+    let mut s1 = tdb::story_lines(&pool, "en", "s1", true).await.unwrap();
+    assert_eq!(s1[0].edit_key, "line:s1#1.0");
+    assert_eq!(s1[0].text_key, "Hello.");
+    let p1 = db::upsert_proposal(
+        &pool,
+        &s1[0].edit_key,
+        &place("s1", 1),
+        "Здравствуй.",
+        "own",
+        false,
+        None,
+        a,
+    )
+    .await
+    .unwrap();
+    edits::attach(&pool, "s1", &mut s1).await.unwrap();
+    assert_eq!(s1[0].status, "proposed");
+    assert_eq!(s1[0].places, 3, "the places of the same English");
+    // The other places have none.
+    let mut s2 = tdb::story_lines(&pool, "en", "s2", true).await.unwrap();
+    let (e2, _) = edits::attach(&pool, "s2", &mut s2).await.unwrap();
+    assert_eq!(s2[0].status, "unchecked");
+    assert!(e2.is_empty());
+    // «Тот же английский ещё в N местах»: the places, each with its key.
+    let listed = db::places(&pool, "Hello.", 10).await.unwrap();
+    let keys: Vec<&str> = listed.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(keys, ["line:s1#1.0", "line:s2#7.0", "line:s3#2.0"]);
+    let p2 = db::upsert_proposal(
+        &pool,
+        "line:s2#7.0",
+        &db::place_of_key(&pool, "line:s2#7.0").await.unwrap(),
+        "Здравствуй.",
+        "own",
+        false,
+        None,
+        a,
+    )
+    .await
+    .unwrap();
+    assert_ne!(p1, p2);
+    let at: (String, i32) =
+        sqlx::query_as("SELECT story_id, line FROM translators.proposals WHERE id = $1")
+            .bind(p2)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(at, ("s2".to_owned(), 7));
+    let text_key: Option<String> =
+        sqlx::query_scalar("SELECT text_key FROM translators.proposals WHERE id = $1")
+            .bind(p2)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(text_key.as_deref(), Some("Hello."));
+
+    // The export: two places say «Здравствуй.», one «Привет, привет.».
+    for (key, text) in [
+        ("line:s1#1.0", "Здравствуй."),
+        ("line:s2#7.0", "Здравствуй."),
+        ("line:s3#2.0", "Привет, привет."),
+    ] {
+        let at = db::place_of_key(&pool, key).await.unwrap();
+        db::approve_key(&pool, key, "proposal", None, text, &at, lead)
+            .await
+            .unwrap();
+    }
+    let (rows, context, _) = export::collect(&pool, false).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].edit_key, "Hello.");
+    assert_eq!(rows[0].text, "Здравствуй.");
+    assert_eq!(context.len(), 1);
+    assert_eq!(context[0].story_id, "s3");
+    assert_eq!(context[0].text, "Привет, привет.");
+
+    // The English changes at s2 only: its edits are outdated, s1's are not.
+    sqlx::query(
+        "UPDATE translators.story_lines SET en = 'Hello there.', edit_key = 'Hello there.'
+         WHERE story_id = 's2'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    db::mark_outdated(&pool).await.unwrap();
+    let outdated: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT edit_key, outdated_at IS NOT NULL FROM translators.approvals ORDER BY edit_key",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        outdated,
+        [
+            ("line:s1#1.0".to_owned(), false),
+            ("line:s2#7.0".to_owned(), true),
+            ("line:s3#2.0".to_owned(), false)
+        ]
+    );
     drop_db(pool, name).await;
 }

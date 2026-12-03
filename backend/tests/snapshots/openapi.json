@@ -13708,7 +13708,7 @@
         "tags": [
           "translators"
         ],
-        "summary": "The entries «Утвердить старый пак…» offers in some stories (one, or a\nchapter's) or a game section: the textmap has them with no translation and\nthe old pack had one; not approved yet, and translated by the textmap\nnowhere else (an approval holds for every place of the entry). Each with\nits errors: the page unticks those and the ones with proposals. A\ntranslator or an admin; approved through `POST /translators/approvals/batch`\nwith the variant `old`.",
+        "summary": "The places «Утвердить старый пак…» offers in some stories (one, or a\nchapter's) or a game section: the textmap has them with no translation and\nthe old pack had one; not approved there yet (each place on its own). Each with\nits errors: the page unticks those and the ones with proposals. A\ntranslator or an admin; approved through `POST /translators/approvals/batch`\nwith the variant `old`.",
         "operationId": "old_pack_lines",
         "requestBody": {
           "content": {
@@ -14463,7 +14463,7 @@
         "tags": [
           "translators"
         ],
-        "summary": "Put the glossary's form into every line of a term that writes it another\nway (one of the \"As in the game\" variants), in the same case, as the\ncaller's proposals — one per entry, for every place of it. Without\n`apply` only lists them; a line whose case is not sure is left to a\nperson. Members only.",
+        "summary": "Put the glossary's form into every line of a term that writes it another\nway (one of the \"As in the game\" variants), in the same case, as the\ncaller's proposals — one per line (one proposal = one place). Without\n`apply` only lists them; a line whose case is not sure is left to a\nperson. Members only.",
         "operationId": "fix_glossary_variant",
         "parameters": [
           {
@@ -15025,7 +15025,7 @@
         "tags": [
           "translators"
         ],
-        "summary": "Write the caller's proposal for the line's dictionary entry, or rewrite\nthe one they have (a new version). With `context`: for this place only —\na story line, or outside the story (with `here`) a field of a game\nobject, which asks the pack's maintainer for a separate translation\nthere. Members only.",
+        "summary": "Write the caller's proposal for the place, or rewrite the one they have\nthere (a new version). One proposal = one place (пункт 27): the places with\nthe same English get it with `/translators/proposals/spread`. Members only.",
         "operationId": "create_proposal",
         "requestBody": {
           "content": {
@@ -15110,6 +15110,57 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/translators/proposals/spread": {
+      "post": {
+        "tags": [
+          "translators"
+        ],
+        "summary": "«Тот же английский ещё в N местах — заменить и там?»: the caller's proposal at\na place written at the ticked places showing the same English (each its own\nproposal), all of them one edit in the Edits list (a batch `same`). Members only.",
+        "operationId": "spread_proposal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpreadInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many places got the proposal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpreadDone"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -15495,7 +15546,7 @@
           {
             "name": "status",
             "in": "query",
-            "description": "`unchecked` (nobody proposed or approved anything), `proposed`,\n`approved`, `untranslated` (no Russian), `plugin` (the plugin's catalog\nholds it), or a problem of a text not approved: `problems` (any),\n`glossary`, `brokenTag`, `noHighlight`, `newlines`, `longer` (a\nproposal noticeably longer than the game's text), or a mark to look at:\n`gender`, `mixedGender` (a gendered line operators of both genders say), `addressCn`.",
+            "description": "`unchecked` (nobody proposed or approved anything), `proposed`,\n`approved`, `untranslated` (no Russian), `plugin` (the plugin's catalog\nholds it), or a problem of a text not approved: `problems` (any),\n`glossary`, `brokenTag`, `noHighlight`, `newlines`, `longer` (a\nproposal noticeably longer than the game's text), or a mark to look at:\n`gender`, `addressCn`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -15767,7 +15818,7 @@
           {
             "name": "status",
             "in": "query",
-            "description": "`unchecked` (nobody proposed or approved anything), `proposed`,\n`approved`, `untranslated` (no Russian), `plugin` (the plugin's catalog\nholds it), or a problem of a text not approved: `problems` (any),\n`glossary`, `brokenTag`, `noHighlight`, `newlines`, `longer` (a\nproposal noticeably longer than the game's text), or a mark to look at:\n`gender`, `mixedGender` (a gendered line operators of both genders say), `addressCn`.",
+            "description": "`unchecked` (nobody proposed or approved anything), `proposed`,\n`approved`, `untranslated` (no Russian), `plugin` (the plugin's catalog\nholds it), or a problem of a text not approved: `problems` (any),\n`glossary`, `brokenTag`, `noHighlight`, `newlines`, `longer` (a\nproposal noticeably longer than the game's text), or a mark to look at:\n`gender`, `addressCn`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -15862,7 +15913,7 @@
           {
             "name": "status",
             "in": "query",
-            "description": "`unchecked` (nobody proposed or approved anything), `proposed`,\n`approved`, `untranslated` (no Russian), `plugin` (the plugin's catalog\nholds it), or a problem of a text not approved: `problems` (any),\n`glossary`, `brokenTag`, `noHighlight`, `newlines`, `longer` (a\nproposal noticeably longer than the game's text), or a mark to look at:\n`gender`, `mixedGender` (a gendered line operators of both genders say), `addressCn`.",
+            "description": "`unchecked` (nobody proposed or approved anything), `proposed`,\n`approved`, `untranslated` (no Russian), `plugin` (the plugin's catalog\nholds it), or a problem of a text not approved: `problems` (any),\n`glossary`, `brokenTag`, `noHighlight`, `newlines`, `longer` (a\nproposal noticeably longer than the game's text), or a mark to look at:\n`gender`, `addressCn`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -28878,7 +28929,8 @@
           "storyId",
           "line",
           "part",
-          "ord"
+          "ord",
+          "key"
         ],
         "properties": {
           "after": {
@@ -28886,6 +28938,13 @@
               "string",
               "null"
             ]
+          },
+          "approved": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text approved at the place, if any."
           },
           "before": {
             "type": [
@@ -28921,6 +28980,10 @@
             ],
             "format": "int32",
             "description": "Which one of several, from 1; 0 when there is one."
+          },
+          "key": {
+            "type": "string",
+            "description": "The place's key: its edits are keyed by it."
           },
           "line": {
             "type": "integer",
@@ -28980,7 +29043,8 @@
         ],
         "properties": {
           "editKey": {
-            "type": "string"
+            "type": "string",
+            "description": "The asking place's key."
           },
           "places": {
             "type": "array",
@@ -28991,7 +29055,8 @@
           },
           "total": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "description": "Places showing the same English, the asking one included."
           }
         }
       },
@@ -33621,28 +33686,9 @@
               "source"
             ],
             "properties": {
-              "confirmMany": {
-                "type": "boolean",
-                "description": "Required for a proposal for every place when the entry stands in more than one."
-              },
-              "context": {
-                "type": "boolean",
-                "description": "For this place only (a context translation), not for every place of the entry."
-              },
-              "here": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/GameHere",
-                    "description": "With `context`, for a text outside the story: the place of the game\ndata a separate translation is asked for."
-                  }
-                ]
-              },
               "source": {
                 "type": "string",
-                "description": "`own`, `sova` or `ai`."
+                "description": "`own`, `sova`, `artem`, `ai` or `old`."
               },
               "text": {
                 "type": "string"
@@ -33659,9 +33705,6 @@
           "text"
         ],
         "properties": {
-          "confirmMany": {
-            "type": "boolean"
-          },
           "text": {
             "type": "string"
           }
@@ -37494,6 +37537,50 @@
             "format": "int64"
           }
         }
+      },
+      "SpreadDone": {
+        "type": "object",
+        "description": "What the spread wrote.",
+        "required": [
+          "created",
+          "skipped"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Places a proposal was written (or rewritten) at."
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Places left as they were: another English there now, nothing to\ntranslate, or the game already shows the text."
+          }
+        }
+      },
+      "SpreadInput": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EditPlace",
+            "description": "The place of the caller's proposal."
+          },
+          {
+            "type": "object",
+            "required": [
+              "keys"
+            ],
+            "properties": {
+              "keys": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The places' keys (`KeyPlace.key`) to put it at."
+              }
+            }
+          }
+        ],
+        "description": "The caller's proposal at a place, put at other places showing the same English."
       },
       "SpriteItem": {
         "type": "object",
@@ -41894,10 +41981,9 @@
           "kind",
           "speakerEn",
           "en",
-          "mixedGender",
-          "mixedSpeakers",
           "terms",
           "editKey",
+          "textKey",
           "editable",
           "contextAllowed",
           "places",
@@ -41933,11 +42019,11 @@
           },
           "contextAllowed": {
             "type": "boolean",
-            "description": "A proposal for this place only is offered (every story line)."
+            "description": "No longer offered (every proposal is for its place); kept for the page's older builds."
           },
           "editKey": {
             "type": "string",
-            "description": "The dictionary entry an edit of this line changes (its English)."
+            "description": "The key of this place an edit is made for (one proposal = one place): the textmap's key,\nelse the site's own (`line:…`, `cn:…`, `at:…`)."
           },
           "editable": {
             "type": "boolean",
@@ -41961,17 +42047,6 @@
             "description": "1-based line in the EN script.",
             "minimum": 0
           },
-          "mixedGender": {
-            "type": "boolean",
-            "description": "Operators of both genders say the entry (one English, one translation in the game): a gendered\ntranslation of it needs a separate one for each."
-          },
-          "mixedSpeakers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LineSpeaker"
-            },
-            "description": "Of such an entry with a gendered Russian: every operator who says it, with a place of it at each\n(the voice line, else the first story line); empty otherwise."
-          },
           "owner": {
             "oneOf": [
               {
@@ -41991,7 +42066,7 @@
           "places": {
             "type": "integer",
             "format": "int32",
-            "description": "Story lines holding the same entry, this one included."
+            "description": "Places holding the same English (story lines and fields of the game data), this one included."
           },
           "pluginRole": {
             "type": [
@@ -42089,6 +42164,10 @@
               "$ref": "#/components/schemas/LineTerm"
             },
             "description": "Glossary terms found in the English, in order."
+          },
+          "textKey": {
+            "type": "string",
+            "description": "The English entry (the dictionaries' key) the place shows: places with the same one are\noffered the same text («Тот же английский ещё в N местах»)."
           },
           "tmKey": {
             "type": [

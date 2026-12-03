@@ -24,9 +24,12 @@ fn person(id: Uuid, name: String) -> EditPerson {
     }
 }
 
-/// The line at a place: its edit key, English and the game's Russian.
+/// The line at a place: its key, its English and the game's Russian there.
 pub struct PlaceLine {
+    /// The place's key (what its edits are keyed by).
     pub edit_key: String,
+    /// The English the place shows (its dictionary entry).
+    pub text_key: String,
     pub ru_game: Option<String>,
     pub sova: Option<String>,
     /// The second translator's variant (`translatorVariants.ts`: Артём).
@@ -50,92 +53,257 @@ impl PlaceLine {
     }
 }
 
+/// The key of a text with no place of the game data and no story line (a dictionary's entry only).
+pub const TEXT_KEY_PREFIX: &str = "text:";
+
+/// The key of a text with no place: `text:` and the md5 of its English.
+pub fn text_only_key(md5: &str) -> String {
+    format!("{TEXT_KEY_PREFIX}{md5}")
+}
+
+type TextRow = (String, String, Option<String>, Option<String>);
+
+fn text_place_line((edit_key, text_key, ru_game, old): TextRow) -> PlaceLine {
+    PlaceLine {
+        edit_key,
+        text_key,
+        ru_game,
+        sova: None,
+        artem: None,
+        ai: None,
+        old,
+    }
+}
+
+/// A text outside the story by its key: a place of the game data (`text_places.place_key`),
+/// a text with no place (`text:<md5>`), or — an older address — the English (`md5:` for a long one),
+/// which names its first place.
+async fn text_line(pool: &PgPool, key: &str) -> Result<Option<PlaceLine>, sqlx::Error> {
+    if let Some(md5) = key.strip_prefix(TEXT_KEY_PREFIX) {
+        let row: Option<TextRow> = sqlx::query_as(
+            "SELECT 'text:' || md5(edit_key), edit_key, ru, ru_old FROM translators.texts
+             WHERE server = $1 AND md5(edit_key) = $2",
+        )
+        .bind(SERVER)
+        .bind(md5)
+        .fetch_optional(pool)
+        .await?;
+        return Ok(row.map(text_place_line));
+    }
+    let row: Option<TextRow> = sqlx::query_as(
+        "SELECT p.place_key, t.edit_key, CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, t.ru_old
+         FROM translators.text_places p
+         JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
+         WHERE p.server = $1 AND p.place_key = $2",
+    )
+    .bind(SERVER)
+    .bind(key)
+    .fetch_optional(pool)
+    .await?;
+    if row.is_some() {
+        return Ok(row.map(text_place_line));
+    }
+    // An older address: the English (or `md5:`), at its first place.
+    let (by, value) = match EditPlace::md5_of(key) {
+        Some(md5) => ("md5(t.edit_key)", md5),
+        None => ("t.edit_key", key),
+    };
+    let row: Option<TextRow> = sqlx::query_as(&format!(
+        "SELECT CASE WHEN p.found THEN COALESCE(p.place_key, t.edit_key) ELSE 'text:' || md5(t.edit_key) END,
+                t.edit_key, CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, t.ru_old
+         FROM translators.texts t
+         LEFT JOIN LATERAL (SELECT TRUE AS found, place_key, tm_key, ru FROM translators.text_places x
+                            WHERE x.server = t.server AND x.edit_key = t.edit_key
+                            ORDER BY x.section, x.object_id, x.ord LIMIT 1) p ON TRUE
+         WHERE t.server = $1 AND {by} = $2"
+    ))
+    .bind(SERVER)
+    .bind(value)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(text_place_line))
+}
+
+type KeyLineRow = (
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+fn story_place_line((edit_key, text_key, ru_game, sova, artem, ai, old): KeyLineRow) -> PlaceLine {
+    PlaceLine {
+        edit_key,
+        text_key,
+        ru_game,
+        sova,
+        artem,
+        ai,
+        old,
+    }
+}
+
+const STORY_PLACE_COLUMNS: &str =
+    "COALESCE(place_key, edit_key), edit_key, ru_game, sova, artem, ai, ru_old";
+
 pub async fn place_line(pool: &PgPool, p: &EditPlace) -> Result<Option<PlaceLine>, sqlx::Error> {
     // A text outside the story: its entry in the list of every text (no Sova, no AI there).
     if p.is_text() {
         let Some(key) = p.edit_key.as_deref() else {
             return Ok(None);
         };
-        // A long entry is named by its md5 (`EditPlace::text_by_md5`), else by its English.
-        let sql = if EditPlace::md5_of(key).is_some() {
-            "SELECT edit_key, ru, ru_old FROM translators.texts WHERE server = $1 AND md5(edit_key) = $2"
-        } else {
-            "SELECT edit_key, ru, ru_old FROM translators.texts WHERE server = $1 AND edit_key = $2"
-        };
-        let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(sql)
-            .bind(SERVER)
-            .bind(EditPlace::md5_of(key).unwrap_or(key))
-            .fetch_optional(pool)
-            .await?;
-        return Ok(row.map(|(edit_key, ru_game, old)| PlaceLine {
-            edit_key,
-            ru_game,
-            sova: None,
-            artem: None,
-            ai: None,
-            old,
-        }));
+        return text_line(pool, key).await;
     }
-    #[allow(clippy::type_complexity)]
-    let row: Option<(
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    )> = sqlx::query_as(
-        "SELECT edit_key, ru_game, sova, artem, ai, ru_old FROM translators.story_lines
-         WHERE server = $1 AND story_id = $2 AND line = $3 AND part = $4",
-    )
+    let row: Option<KeyLineRow> = sqlx::query_as(&format!(
+        "SELECT {STORY_PLACE_COLUMNS} FROM translators.story_lines
+         WHERE server = $1 AND story_id = $2 AND line = $3 AND part = $4"
+    ))
     .bind(SERVER)
     .bind(&p.story_id)
     .bind(p.line)
     .bind(p.part)
     .fetch_optional(pool)
     .await?;
-    Ok(
-        row.map(|(edit_key, ru_game, sova, artem, ai, old)| PlaceLine {
-            edit_key,
-            ru_game,
-            sova,
-            artem,
-            ai,
-            old,
-        }),
+    Ok(row.map(story_place_line))
+}
+
+/// The line at a place by its key: a story line's, else a text's.
+pub async fn line_by_key(pool: &PgPool, key: &str) -> Result<Option<PlaceLine>, sqlx::Error> {
+    let row: Option<KeyLineRow> = sqlx::query_as(&format!(
+        "SELECT {STORY_PLACE_COLUMNS} FROM translators.story_lines
+         WHERE server = $1 AND place_key = $2 LIMIT 1"
+    ))
+    .bind(SERVER)
+    .bind(key)
+    .fetch_optional(pool)
+    .await?;
+    match row {
+        Some(r) => Ok(Some(story_place_line(r))),
+        None => text_line(pool, key).await,
+    }
+}
+
+/// SQL: the English a place's key `k` (a bind like `$1`) shows now, else the key itself
+/// (a key no place has any more, a test's English key).
+pub fn text_key_sql(k: &str) -> String {
+    format!("COALESCE({}, {k})", place_text_sql(k))
+}
+
+/// SQL: the English the place `k` shows now, NULL when no place has the key.
+fn place_text_sql(k: &str) -> String {
+    format!(
+        "COALESCE((SELECT s.edit_key FROM translators.story_lines s WHERE s.server = '{SERVER}' AND s.place_key = {k} LIMIT 1),
+                  (SELECT p.edit_key FROM translators.text_places p WHERE p.server = '{SERVER}' AND p.place_key = {k} LIMIT 1),
+                  (SELECT t.edit_key FROM translators.texts t WHERE {k} LIKE 'text:%' AND t.server = '{SERVER}'
+                     AND md5(t.edit_key) = substr({k}, 6)))"
     )
 }
 
-/// The game's Russian for a key (the same at every place).
-pub async fn key_ru_game(pool: &PgPool, key: &str) -> Result<Option<String>, sqlx::Error> {
-    let row: Option<Option<String>> = sqlx::query_scalar(
-        "SELECT ru FROM (
-             (SELECT ru_game AS ru, 0 AS o FROM translators.story_lines
-              WHERE server = $1 AND edit_key = $2 LIMIT 1)
-             UNION ALL
-             (SELECT ru, 1 FROM translators.texts WHERE server = $1 AND edit_key = $2)
-         ) x ORDER BY o LIMIT 1",
+/// The place a key names: a story line's position, else the text's place (`@text`).
+pub async fn place_of_key(pool: &PgPool, key: &str) -> Result<EditPlace, sqlx::Error> {
+    let at: Option<(String, i32, i16)> = sqlx::query_as(
+        "SELECT story_id, line, part FROM translators.story_lines WHERE server = $1 AND place_key = $2 LIMIT 1",
     )
     .bind(SERVER)
     .bind(key)
     .fetch_optional(pool)
     .await?;
-    Ok(row.flatten())
+    Ok(match at {
+        Some((story_id, line, part)) => EditPlace {
+            story_id,
+            line,
+            part,
+            edit_key: None,
+        },
+        None => EditPlace::text(key),
+    })
 }
 
-/// How many places hold each key: story lines and fields of the game data
-/// (the list of every text counts both; the story's count when it is more).
+/// One place of an English: its key, where it is, and the Russian it shows now
+/// (the text approved there, else the game's).
+pub struct TextPlace {
+    pub english: String,
+    pub key: String,
+    pub place: EditPlace,
+    pub ru: Option<String>,
+}
+
+/// Every place of each English: story lines, fields of the game data, else
+/// (a dictionary's entry with no place) the text itself (`text:<md5>`).
+pub async fn places_of_texts(
+    pool: &PgPool,
+    englishes: &[String],
+) -> Result<Vec<TextPlace>, sqlx::Error> {
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(String, String, Option<String>, Option<i32>, Option<i16>, Option<String>)> =
+        sqlx::query_as(
+            "WITH k AS (SELECT DISTINCT unnest($2::text[]) AS en),
+             placed AS (
+                 SELECT s.edit_key AS en, COALESCE(s.place_key, s.edit_key) AS key, s.story_id, s.line, s.part,
+                        s.ru_game AS ru
+                 FROM translators.story_lines s JOIN k ON k.en = s.edit_key WHERE s.server = $1
+                 UNION ALL
+                 SELECT p.edit_key, p.place_key, NULL, NULL, NULL,
+                        CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END
+                 FROM translators.text_places p JOIN k ON k.en = p.edit_key
+                 JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
+                 WHERE p.server = $1 AND p.place_key IS NOT NULL),
+             alone AS (
+                 SELECT t.edit_key AS en, 'text:' || md5(t.edit_key) AS key, NULL::text AS story_id,
+                        NULL::int AS line, NULL::smallint AS part, t.ru
+                 FROM translators.texts t JOIN k ON k.en = t.edit_key
+                 WHERE t.server = $1 AND NOT EXISTS (SELECT 1 FROM placed x WHERE x.en = t.edit_key))
+             SELECT x.en, x.key, x.story_id, x.line, x.part, COALESCE(a.text, x.ru)
+             FROM (SELECT * FROM placed UNION ALL SELECT * FROM alone) x
+             LEFT JOIN translators.approvals a ON a.edit_key = x.key AND a.outdated_at IS NULL",
+        )
+        .bind(SERVER)
+        .bind(englishes)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(english, key, story_id, line, part, ru)| {
+            let place = match (story_id, line, part) {
+                (Some(story_id), Some(line), Some(part)) => EditPlace {
+                    story_id,
+                    line,
+                    part,
+                    edit_key: None,
+                },
+                _ => EditPlace::text(&key),
+            };
+            TextPlace {
+                english,
+                key,
+                place,
+                ru,
+            }
+        })
+        .collect())
+}
+
+/// The game's Russian at a place, by its key.
+pub async fn key_ru_game(pool: &PgPool, key: &str) -> Result<Option<String>, sqlx::Error> {
+    Ok(line_by_key(pool, key).await?.and_then(|l| l.ru_game))
+}
+
+/// How many places show each English: story lines and fields of the game data
+/// (each a place of its own, with its own edits).
 pub async fn place_counts(
     pool: &PgPool,
     keys: &[String],
 ) -> Result<HashMap<String, i32>, sqlx::Error> {
     let rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT edit_key, MAX(n) FROM (
+        "SELECT edit_key, SUM(n)::bigint FROM (
              SELECT edit_key, COUNT(*) AS n FROM translators.story_lines
              WHERE server = $1 AND edit_key = ANY($2) GROUP BY edit_key
              UNION ALL
-             SELECT edit_key, places::bigint FROM translators.texts
-             WHERE server = $1 AND edit_key = ANY($2)
+             SELECT edit_key, COUNT(*) FROM translators.text_places
+             WHERE server = $1 AND edit_key = ANY($2) GROUP BY edit_key
          ) x GROUP BY edit_key",
     )
     .bind(SERVER)
@@ -159,15 +327,19 @@ struct StoryPlaceRow {
     en: String,
     ru_game: Option<String>,
     cn: Option<String>,
+    place_key: String,
+    approved: Option<String>,
 }
 
+/// The places showing an English (story lines in story order, then the game data's fields).
 pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace>, sqlx::Error> {
     #[allow(clippy::type_complexity)]
     let rows: Vec<StoryPlaceRow> = sqlx::query_as(
         "SELECT s.story_id, s.line, s.part, s.ord,
                 COALESCE(b.ru_game, b.en) AS before, COALESCE(a.ru_game, a.en) AS after,
-                s.en, s.ru_game, s.cn
+                s.en, s.ru_game, s.cn, COALESCE(s.place_key, s.edit_key) AS place_key, ap.text AS approved
          FROM translators.story_lines s
+         LEFT JOIN translators.approvals ap ON ap.edit_key = s.place_key AND ap.outdated_at IS NULL
          LEFT JOIN translators.story_lines b
              ON b.server = s.server AND b.story_id = s.story_id AND b.ord = s.ord - 1
          LEFT JOIN translators.story_lines a
@@ -193,6 +365,8 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
             ru_game: r.ru_game,
             cn: r.cn.map(|c| c.replace("\\n", "\n")),
             note: None,
+            key: r.place_key,
+            approved: r.approved,
             object_id: None,
             object_en: None,
             field: None,
@@ -203,12 +377,14 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
     let left = limit - i64::try_from(out.len()).unwrap_or(limit);
     if left > 0 {
         #[allow(clippy::type_complexity)]
-        let game: Vec<(String, String, String, String, i16, Option<String>, Option<String>, Option<String>, String)> = sqlx::query_as(
+        let game: Vec<(String, String, String, String, i16, Option<String>, Option<String>, Option<String>, String, String, Option<String>)> = sqlx::query_as(
             // The textmap's translation at the place, where it has one; else the text's.
             "SELECT p.section, p.object_id, p.object_en, p.field, p.idx, t.en,
-                    CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, p.cn, p.note
+                    CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, p.cn, p.note,
+                    COALESCE(p.place_key, p.edit_key), ap.text
              FROM translators.text_places p
              LEFT JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
+             LEFT JOIN translators.approvals ap ON ap.edit_key = p.place_key AND ap.outdated_at IS NULL
              WHERE p.server = $1 AND p.edit_key = $2 ORDER BY p.section, p.object_id, p.ord LIMIT $3",
         )
         .bind(SERVER)
@@ -217,22 +393,26 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
         .fetch_all(pool)
         .await?;
         out.extend(game.into_iter().map(
-            |(section, object_id, object_en, field, idx, en, ru, cn, note)| KeyPlace {
-                section,
-                en,
-                ru_game: ru,
-                cn,
-                note: Some(note).filter(|n| !n.is_empty()),
-                story_id: String::new(),
-                line: 0,
-                part: 0,
-                ord: 0,
-                before: None,
-                after: None,
-                object_id: Some(object_id),
-                object_en: Some(object_en),
-                field: Some(field),
-                idx: Some(idx),
+            |(section, object_id, object_en, field, idx, en, ru, cn, note, key, approved)| {
+                KeyPlace {
+                    key,
+                    approved,
+                    section,
+                    en,
+                    ru_game: ru,
+                    cn,
+                    note: Some(note).filter(|n| !n.is_empty()),
+                    story_id: String::new(),
+                    line: 0,
+                    part: 0,
+                    ord: 0,
+                    before: None,
+                    after: None,
+                    object_id: Some(object_id),
+                    object_en: Some(object_en),
+                    field: Some(field),
+                    idx: Some(idx),
+                }
             },
         ));
     }
@@ -735,11 +915,12 @@ pub async fn upsert_proposal(
         }
         id
     } else {
-        let id: i64 = sqlx::query_scalar(
+        let id: i64 = sqlx::query_scalar(&format!(
             "INSERT INTO translators.proposals (edit_key, text, source, author_id, story_id, line, part, context,
-                                                game_section, game_object, game_object_en, game_field, game_idx)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
-        )
+                                                game_section, game_object, game_object_en, game_field, game_idx, text_key)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, {}) RETURNING id",
+            text_key_sql("$1")
+        ))
         .bind(key)
         .bind(text)
         .bind(source)
@@ -760,6 +941,24 @@ pub async fn upsert_proposal(
     };
     tx.commit().await?;
     Ok(id)
+}
+
+/// The caller's live proposal at a place: `(id, text, source)`.
+pub async fn my_live_proposal(
+    pool: &PgPool,
+    key: &str,
+    author: Uuid,
+) -> Result<Option<(i64, String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, text, source FROM translators.proposals
+         WHERE md5(edit_key) = md5($1) AND edit_key = $1 AND author_id = $2
+           AND deleted_at IS NULL AND NOT context
+         ORDER BY updated_at DESC LIMIT 1",
+    )
+    .bind(key)
+    .bind(author)
+    .fetch_optional(pool)
+    .await
 }
 
 /// A live proposal: its key, author, text, source and whether it is for one place only.
@@ -886,6 +1085,7 @@ pub async fn ru_before(
 pub async fn history(
     pool: &PgPool,
     key: &str,
+    text_key: &str,
     place: &EditPlace,
     ru_game: Option<&str>,
 ) -> Result<Vec<HistoryEvent>, sqlx::Error> {
@@ -895,7 +1095,7 @@ pub async fn history(
         "SELECT text, changed_at FROM translators.ru_history WHERE server = $1 AND edit_key = $2 ORDER BY id",
     )
     .bind(SERVER)
-    .bind(key)
+    .bind(text_key)
     .fetch_all(pool)
     .await?;
     for (i, (before, at)) in game.iter().enumerate() {
@@ -1074,11 +1274,12 @@ pub async fn approve_key(
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query(
-        "INSERT INTO translators.approvals (edit_key, variant, proposal_id, text, approved_by, story_id, line, part)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        &format!("INSERT INTO translators.approvals (edit_key, variant, proposal_id, text, approved_by, story_id, line, part, text_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, {})
          ON CONFLICT (md5(edit_key)) DO UPDATE SET variant = EXCLUDED.variant, proposal_id = EXCLUDED.proposal_id,
              text = EXCLUDED.text, approved_by = EXCLUDED.approved_by, approved_at = NOW(),
-             story_id = EXCLUDED.story_id, line = EXCLUDED.line, part = EXCLUDED.part, outdated_at = NULL",
+             story_id = EXCLUDED.story_id, line = EXCLUDED.line, part = EXCLUDED.part, outdated_at = NULL,
+             text_key = EXCLUDED.text_key, by_place = TRUE", text_key_sql("$1")),
     )
     .bind(key)
     .bind(variant)
@@ -1256,8 +1457,8 @@ pub async fn progress(pool: &PgPool) -> Result<Vec<StoryProgress>, sqlx::Error> 
                                  AND (k.edit_key IS NOT NULL OR p.story_id IS NOT NULL))::int AS waiting,
                 COUNT(*) FILTER (WHERE s.lettered AND a.edit_key IS NULL AND q.story_id IS NULL AND o.story_id IS NOT NULL)::int AS outdated
          FROM translators.story_lines s
-         LEFT JOIN translators.approvals a ON a.edit_key = s.edit_key AND a.outdated_at IS NULL
-         LEFT JOIN keyed k ON k.edit_key = s.edit_key
+         LEFT JOIN translators.approvals a ON a.edit_key = COALESCE(s.place_key, s.edit_key) AND a.outdated_at IS NULL
+         LEFT JOIN keyed k ON k.edit_key = COALESCE(s.place_key, s.edit_key)
          LEFT JOIN placed p ON p.story_id = s.story_id AND p.line = s.line AND p.part = s.part
          LEFT JOIN placed_ok q ON q.story_id = s.story_id AND q.line = s.line AND q.part = s.part
          LEFT JOIN (SELECT DISTINCT story_id, line, part FROM stale) o
@@ -1291,9 +1492,9 @@ pub async fn add_comment(
     let text = c.text;
     let quote = c.quote;
     sqlx::query_scalar(
-        "INSERT INTO translators.comments
-             (edit_key, text, author_id, story_id, line, part, quote, kind, variant, proposal_id, variant_text)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+        &format!("INSERT INTO translators.comments
+             (edit_key, text, author_id, story_id, line, part, quote, kind, variant, proposal_id, variant_text, text_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, {}) RETURNING id", text_key_sql("$1")),
     )
     .bind(key)
     .bind(text)
@@ -1362,10 +1563,7 @@ pub async fn edit_rows(pool: &PgPool, author: Option<Uuid>) -> Result<Vec<EditRo
     let rows: Vec<EditRowDb> = sqlx::query_as(&format!(
         "SELECT {PROPOSAL_COLUMNS},
                 k.en, k.ru_game, here.ord,
-                GREATEST((SELECT COUNT(*) FROM translators.story_lines s
-                           WHERE s.server = $1 AND s.edit_key = p.edit_key),
-                         (SELECT t.places FROM translators.texts t
-                           WHERE t.server = $1 AND t.edit_key = p.edit_key), 0) AS places,
+                1::bigint AS places,
                 (a.edit_key IS NOT NULL) AS approved, a.proposal_id AS approved_proposal,
                 (SELECT r.version FROM translators.release_items i
                    JOIN translators.releases r ON r.id = i.release_id
@@ -1381,12 +1579,20 @@ pub async fn edit_rows(pool: &PgPool, author: Option<Uuid>) -> Result<Vec<EditRo
          LEFT JOIN LATERAL (
              SELECT x.en, x.ru_game FROM (
                  (SELECT s.en, s.ru_game, 0 AS o FROM translators.story_lines s
-                  WHERE s.server = $1 AND s.edit_key = p.edit_key
+                  WHERE s.server = $1 AND s.place_key = p.edit_key LIMIT 1)
+                 UNION ALL
+                 (SELECT t.en, CASE WHEN q.tm_key IS NOT NULL THEN q.ru ELSE t.ru END, 1
+                  FROM translators.text_places q
+                  JOIN translators.texts t ON t.server = q.server AND t.edit_key = q.edit_key
+                  WHERE q.server = $1 AND q.place_key = p.edit_key LIMIT 1)
+                 UNION ALL
+                 (SELECT s.en, s.ru_game, 2 FROM translators.story_lines s
+                  WHERE s.server = $1 AND s.edit_key = COALESCE(p.text_key, p.edit_key)
                   ORDER BY (s.story_id = p.story_id AND s.line = p.line AND s.part = p.part) DESC
                   LIMIT 1)
                  UNION ALL
-                 (SELECT t.en, t.ru, 1 FROM translators.texts t
-                  WHERE t.server = $1 AND t.edit_key = p.edit_key)
+                 (SELECT t.en, t.ru, 3 FROM translators.texts t
+                  WHERE t.server = $1 AND t.edit_key = COALESCE(p.text_key, p.edit_key))
              ) x ORDER BY x.o LIMIT 1
          ) k ON TRUE
          LEFT JOIN translators.story_lines here
@@ -1453,17 +1659,24 @@ pub async fn edit_rows(pool: &PgPool, author: Option<Uuid>) -> Result<Vec<EditRo
         .collect())
 }
 
-/// After an import: mark what is keyed by an English the story no longer
-/// has, and clear the mark where it came back.
+/// After an import: mark what is keyed by a place that is gone or now shows
+/// another English (an edit keyed by an English before пункт 27: an English
+/// no text has any more), and clear the mark where it came back.
 pub async fn mark_outdated(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let now = place_text_sql("y.edit_key");
     for table in ["proposals", "approvals", "comments"] {
         sqlx::query(&format!(
             "UPDATE translators.{table} t SET outdated_at = CASE
-                 WHEN EXISTS (SELECT 1 FROM translators.story_lines s
-                              WHERE s.server = $1 AND s.edit_key = t.edit_key)
-                   OR EXISTS (SELECT 1 FROM translators.texts x
-                              WHERE x.server = $1 AND x.edit_key = t.edit_key)
-                 THEN NULL ELSE COALESCE(t.outdated_at, NOW()) END"
+                 WHEN x.now IS NOT NULL AND x.now = COALESCE(t.text_key, x.now) THEN NULL
+                 WHEN x.now IS NOT NULL THEN COALESCE(t.outdated_at, NOW())
+                 WHEN (EXISTS (SELECT 1 FROM translators.story_lines s
+                                WHERE s.server = $1 AND s.edit_key = t.edit_key)
+                     OR EXISTS (SELECT 1 FROM translators.texts x
+                                WHERE x.server = $1 AND x.edit_key = t.edit_key))
+                 THEN NULL ELSE COALESCE(t.outdated_at, NOW()) END
+             FROM (SELECT y.ctid AS id, {now_y} AS now FROM translators.{table} y) x
+             WHERE x.id = t.ctid",
+            now_y = now,
         ))
         .bind(SERVER)
         .execute(pool)

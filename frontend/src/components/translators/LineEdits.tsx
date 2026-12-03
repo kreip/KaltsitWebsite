@@ -8,7 +8,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Check, CircleHelp, History, Layers, MessageSquare, NotebookPen, PenLine, ThumbsUp, Trash2, Undo2, X } from "lucide-react";
+import { Check, CircleHelp, History, Layers, MessageSquare, NotebookPen, PenLine, ThumbsUp, Trash2, Undo2, X } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useId, useState } from "react";
 import { AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle } from "#/components/ui/alert-dialog";
@@ -16,11 +16,9 @@ import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Checkbox } from "#/components/ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "#/components/ui/collapsible";
-import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "#/components/ui/dialog";
-import { InfoHint } from "#/components/ui/info-hint";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Popover, PopoverPopup, PopoverTrigger } from "#/components/ui/popover";
-import { Radio, RadioGroup } from "#/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "#/components/ui/select";
 import { Separator } from "#/components/ui/separator";
 import { Skeleton } from "#/components/ui/skeleton";
@@ -30,7 +28,24 @@ import { Textarea } from "#/components/ui/textarea";
 import { toastManager } from "#/components/ui/toast";
 import { useFormatters, useLocale } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
-import { type AgreeVariant, applyLevelsFn, createCommentFn, createProposalFn, decideProposalsFn, deleteCommentFn, deleteProposalFn, EDIT_QUERY_ROOTS, type ProposalDecision, type ProposalSource, placesQueryOptions, resolveCommentFn, setAgreementFn, setApprovalFn, translatorsMeQueryOptions } from "#/lib/translators/api";
+import {
+    type AgreeVariant,
+    applyLevelsFn,
+    createCommentFn,
+    createProposalFn,
+    decideProposalsFn,
+    deleteCommentFn,
+    deleteProposalFn,
+    EDIT_QUERY_ROOTS,
+    type ProposalDecision,
+    type ProposalSource,
+    placesQueryOptions,
+    resolveCommentFn,
+    setAgreementFn,
+    setApprovalFn,
+    spreadProposalFn,
+    translatorsMeQueryOptions,
+} from "#/lib/translators/api";
 import { cn } from "#/lib/utils";
 import type { EditComment } from "#/types/generated/EditComment";
 import type { EditPerson } from "#/types/generated/EditPerson";
@@ -40,9 +55,9 @@ import type { KeyEdits } from "#/types/generated/KeyEdits";
 import type { LineTerm } from "#/types/generated/LineTerm";
 import type { OutdatedEdit } from "#/types/generated/OutdatedEdit";
 import type { Proposal } from "#/types/generated/Proposal";
+import type { SpreadDone } from "#/types/generated/SpreadDone";
 import type { TranslatorLine } from "#/types/generated/TranslatorLine";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
-import { genderOf } from "./checks";
 import { dropDraft, readDraft, writeDraft } from "./drafts";
 import { missingTerms } from "./glossaryForm";
 import { Hint } from "./Hint";
@@ -60,9 +75,6 @@ import { SPEAKER_FIELD } from "./where";
 import { wordSwap } from "./wordSwap";
 
 type T = TypedT<typeof messages>;
-
-/** More places than this: a proposal for all of them is confirmed with the list (the backend asks the same). */
-export const CONFIRM_PLACES = 1;
 
 /**
  * The tones of the variants and comments, from the project's tokens: the
@@ -840,7 +852,28 @@ export function PlacesList({ place, nickname, compact = false, t }: { place: Edi
  * there) | now (`after`: the proposal) | English | Chinese (when any place
  * has it). Story places link to their line; game data places to their card.
  */
-export function PlacesPreview({ place, after, nickname, newTab = false, t }: { place: EditPlace; after: string | null; nickname: string /** Links open a new tab (under an editor: the draft stays). */; newTab?: boolean; t: T }): React.ReactElement {
+/** Tick boxes at the places (the asking one has none): the places left unticked. */
+export interface IPlaceTicks {
+    off: ReadonlySet<string>;
+    onToggle: (key: string, on: boolean) => void;
+}
+
+export function PlacesPreview({
+    place,
+    after,
+    nickname,
+    newTab = false,
+    ticks,
+    t,
+}: {
+    place: EditPlace;
+    after: string | null;
+    nickname: string;
+    /** Links open a new tab (under an editor: the draft stays). */
+    newTab?: boolean;
+    ticks?: IPlaceTicks;
+    t: T;
+}): React.ReactElement {
     const query = useQuery(placesQueryOptions(place));
     const nameOf = useStoryNames();
     if (query.isError) return <LoadFailed layout="inline" message={t("places.load")} onRetry={() => query.refetch()} />;
@@ -854,6 +887,7 @@ export function PlacesPreview({ place, after, nickname, newTab = false, t }: { p
                 <Table aria-label={t("places.table")} className="wrap-anywhere text-xs">
                     <TableHeader>
                         <TableRow>
+                            {ticks ? <TableHead className="w-8" /> : null}
                             <TableHead className="w-10">{t("table.line")}</TableHead>
                             <TableHead className="w-48">{t("edits.col.where")}</TableHead>
                             <TableHead>{t("edits.col.was")}</TableHead>
@@ -866,13 +900,14 @@ export function PlacesPreview({ place, after, nickname, newTab = false, t }: { p
                         {places.map((p, i) => {
                             const story = p.section === "story";
                             const n = story ? nameOf(p.storyId) : null;
-                            const here = story && samePlace(p, place);
+                            const here = p.key === editKey;
                             return (
-                                <TableRow key={story ? `${p.storyId}-${p.line}-${p.part}` : `${p.section}-${p.objectId}-${p.field}-${p.idx}`}>
+                                <TableRow key={p.key}>
+                                    {ticks ? <TableCell className="py-1.5 align-top">{here ? null : <Checkbox aria-label={t("spread.tick")} checked={!ticks.off.has(p.key)} onCheckedChange={(v) => ticks.onToggle(p.key, v === true)} />}</TableCell> : null}
                                     <TableCell className="py-1.5 align-top text-subtle-foreground tabular-nums">{i + 1}</TableCell>
                                     <TableCell className={prose}>
                                         {!story ? (
-                                            <GamePlace section={p.section} objectId={p.objectId} objectEn={p.objectEn} field={p.field} idx={p.idx} note={p.note ?? ""} editKey={editKey} newTab={newTab} t={t} />
+                                            <GamePlace section={p.section} objectId={p.objectId} objectEn={p.objectEn} field={p.field} idx={p.idx} note={p.note ?? ""} editKey={p.key} newTab={newTab} t={t} />
                                         ) : n ? (
                                             <Link to="/translators" search={{ group: n.groupId, story: p.storyId }} hash={`n-${p.ord + 1}`} className="underline-offset-4 hover:underline" {...(newTab ? { target: "_blank", rel: "noreferrer" } : {})}>
                                                 {t("places.item", { group: n.group, story: n.story, n: p.ord + 1 })}
@@ -882,7 +917,10 @@ export function PlacesPreview({ place, after, nickname, newTab = false, t }: { p
                                         )}
                                         {here ? <span className="text-subtle-foreground"> · {t("places.here")}</span> : null}
                                     </TableCell>
-                                    <TableCell className={prose}>{p.ruGame ? <StoryText text={p.ruGame} nickname={nickname} /> : <span className="text-subtle-foreground">{t("ru.missing")}</span>}</TableCell>
+                                    <TableCell className={prose}>
+                                        {p.ruGame ? <StoryText text={p.ruGame} nickname={nickname} /> : <span className="text-subtle-foreground">{t("ru.missing")}</span>}
+                                        {p.approved !== null ? <span className="block text-success-foreground">{t("spread.approved", { text: p.approved })}</span> : null}
+                                    </TableCell>
                                     {after !== null ? <TableCell className={prose}>{p.ruGame ? <TextDiff before={p.ruGame} after={after} labels={diffLabels(t)} nickname={nickname} /> : <StoryText text={after} nickname={nickname} />}</TableCell> : null}
                                     <TableCell className={prose}>{p.en ? <StoryText text={p.en} nickname={nickname} /> : null}</TableCell>
                                     {cn ? <TableCell className={`${prose} whitespace-pre-line`}>{p.cn ?? ""}</TableCell> : null}
@@ -917,88 +955,58 @@ export function PlacesDialog({ place, count, after, nickname, t }: { place: Edit
     );
 }
 
-interface ISaveDialogProps {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    place: EditPlace;
-    places: number;
-    /** Offer "only this place" when the line allows it (`contextAllowed`: every story line); a rewrite keeps its scope. Else the "changes everywhere" note. */
-    allowContext: boolean;
-    /** Outside the story, at a place of the game data: offer "a separate translation is needed here" (a request to the pack's maintainer). */
-    here?: GameHere | null;
-    pending: boolean;
-    onSave: (context: boolean) => void;
-    nickname: string;
-    /** The proposal being saved: the preview's "now". */
-    text: string;
-    t: T;
-}
-
-/** Saving a proposal for an entry in several places: for all of them (with the list and a confirmation) or for this place only. */
-export function SaveDialog({ open, onOpenChange, place, places, allowContext, here = null, pending, onSave, nickname, text, t }: ISaveDialogProps): React.ReactElement {
-    const scopeId = useId();
-    const [context, setContext] = useState(false);
-    const [understood, setUnderstood] = useState(false);
-    const forAll = !context;
+/** «Тот же английский ещё в N местах — заменить и там?»: after a proposal at one place, the other places of its English
+ * with a tick each (a place approved already starts unticked); the ticked ones get the same proposal, one edit in the Edits list. */
+function SpreadDialog({ place, places, text, nickname, onDone, t }: { place: EditPlace; places: number; text: string; nickname: string; onDone: () => void; t: T }): React.ReactElement {
+    const query = useQuery(placesQueryOptions(place));
+    const [off, setOff] = useState<ReadonlySet<string> | null>(null);
+    const startOff = new Set((query.data?.places ?? []).filter((p) => p.approved !== null).map((p) => p.key));
+    const unticked = off ?? startOff;
+    const keys = (query.data?.places ?? []).map((p) => p.key).filter((k) => k !== query.data?.editKey && !unticked.has(k));
+    const spread = useEditMutation<void, SpreadDone>(() => spreadProposalFn({ data: { place, keys } }), t("spread.failed"));
+    const apply = () =>
+        spread.mutate(undefined, {
+            onSuccess: (r) => {
+                toastManager.add({ type: "success", title: t("spread.done", { count: r.created }) });
+                onDone();
+            },
+        });
     return (
-        <AlertDialog open={open} onOpenChange={onOpenChange}>
-            <AlertDialogPopup className="max-w-6xl">
-                <AlertDialogHeader>
-                    <AlertDialogTitle>{t("save.title", { count: places })}</AlertDialogTitle>
-                    <AlertDialogDescription>{t("save.proposalOnly")}</AlertDialogDescription>
-                    {allowContext || here ? (
-                        <RadioGroup aria-labelledby={scopeId} value={context ? "here" : "all"} onValueChange={(v) => setContext(v === "here")} className="gap-2 pt-2">
-                            <span id={scopeId} className="sr-only">
-                                {t("save.scope")}
-                            </span>
-                            {/* biome-ignore lint/a11y/noLabelWithoutControl: the kit Radio inside is the control */}
-                            <label className="flex items-start gap-2 text-sm">
-                                <Radio value="all" />
-                                <span className="flex flex-col">
-                                    <span className="font-medium">{t("save.all", { count: places })}</span>
-                                    <span className="text-muted-foreground text-xs">{t("save.allHint")}</span>
-                                </span>
-                            </label>
-                            {/* biome-ignore lint/a11y/noLabelWithoutControl: the kit Radio inside is the control */}
-                            <label className="flex items-start gap-2 text-sm">
-                                <Radio value="here" />
-                                <span className="flex flex-col">
-                                    <span className="flex items-center gap-1 font-medium">
-                                        {here ? t("save.onlyHere") : t("save.here")}
-                                        {here ? <InfoHint label={t("save.onlyHereHint")}>{t("save.onlyHereHint")}</InfoHint> : null}
-                                    </span>
-                                    {here ? null : <span className="text-muted-foreground text-xs">{t("save.hereHint")}</span>}
-                                    {here ? (
-                                        <span className="text-muted-foreground text-xs">
-                                            <GamePlace section={here.section} objectId={here.objectId} objectEn={here.objectEn ?? null} field={here.field} idx={here.idx} t={t} />
-                                        </span>
-                                    ) : null}
-                                </span>
-                            </label>
-                        </RadioGroup>
-                    ) : (
-                        <p className="pt-2 font-medium text-sm">{t("save.hereShort", { count: places })}</p>
-                    )}
-                    {forAll ? (
-                        <div className="flex flex-col gap-2 pt-2">
-                            <PlacesPreview place={place} after={cleanText(text)} nickname={nickname} t={t} />
-                            {/* biome-ignore lint/a11y/noLabelWithoutControl: the kit Checkbox inside is the control */}
-                            <label className="flex items-center gap-2 font-medium text-sm">
-                                <Checkbox checked={understood} onCheckedChange={(v) => setUnderstood(v === true)} />
-                                {t("save.understand", { count: places })}
-                            </label>
-                        </div>
-                    ) : null}
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogClose render={<Button variant="ghost" />}>{t("editor.cancel")}</AlertDialogClose>
-                    <Button onClick={() => onSave(context)} disabled={pending || (forAll && !understood)}>
-                        {pending ? <Spinner /> : null}
-                        {forAll ? t("save.saveAll", { count: places }) : t("save.saveHere")}
+        <Dialog open onOpenChange={(open) => (open ? null : onDone())}>
+            <DialogPopup className="max-w-6xl">
+                <DialogHeader>
+                    <DialogTitle>{t("spread.title", { count: places - 1 })}</DialogTitle>
+                    <DialogDescription>{t("spread.hint")}</DialogDescription>
+                </DialogHeader>
+                <DialogPanel>
+                    <PlacesPreview
+                        place={place}
+                        after={cleanText(text)}
+                        nickname={nickname}
+                        newTab
+                        ticks={{
+                            off: unticked,
+                            onToggle: (key, on) => {
+                                const next = new Set(unticked);
+                                if (on) next.delete(key);
+                                else next.add(key);
+                                setOff(next);
+                            },
+                        }}
+                        t={t}
+                    />
+                </DialogPanel>
+                <DialogFooter>
+                    <Button variant="ghost" onClick={onDone}>
+                        {t("spread.onlyHere")}
                     </Button>
-                </AlertDialogFooter>
-            </AlertDialogPopup>
-        </AlertDialog>
+                    <Button onClick={apply} disabled={spread.isPending || !query.data || keys.length === 0}>
+                        {spread.isPending ? <Spinner /> : null}
+                        {t("spread.apply", { count: keys.length })}
+                    </Button>
+                </DialogFooter>
+            </DialogPopup>
+        </Dialog>
     );
 }
 
@@ -1108,17 +1116,6 @@ export function GlossaryWarning({ text, terms, t }: { text: string; terms: reado
     );
 }
 
-/** Under the box of a line operators of both genders say, while a text of it has a gender: how a separate translation for each is asked. */
-function MixedGenderNote({ line, text, t }: { line: TranslatorLine; text: string; t: T }): React.ReactElement | null {
-    if (!line.mixedGender || (genderOf(text) === null && (line.ruGame === null || genderOf(line.ruGame) === null))) return null;
-    return (
-        <output className="flex items-start gap-1 text-warning-foreground text-xs">
-            <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-            {line.kind === "text" ? t("editor.mixedGender") : t("editor.mixedGenderStory")}
-        </output>
-    );
-}
-
 /** The in-row editor of my proposal: Ctrl+Enter saves, Esc cancels; a substitution is one chip, a tag a span as in the game (TokenEditor.tsx). */
 export function ProposalEditor({ line, place, initial, source, context, here = null, nickname, onClose, t }: IEditorProps): React.ReactElement {
     const id = useId();
@@ -1134,7 +1131,8 @@ export function ProposalEditor({ line, place, initial, source, context, here = n
     // The box is filled once: a reset mounts it anew.
     const [boxKey, setBoxKey] = useState(0);
     const [text, setText] = useState(start);
-    const [asking, setAsking] = useState(false);
+    // After saving at a place whose English stands elsewhere too: offer the others.
+    const [spreading, setSpreading] = useState<string | null>(null);
     const tools = useEditorTools(line.en, t);
     const change = (next: string) => {
         setText(next);
@@ -1152,26 +1150,27 @@ export function ProposalEditor({ line, place, initial, source, context, here = n
         dropDraft(place);
         onClose();
     };
-    const save = useEditMutation((c: { context: boolean; confirmMany: boolean }) => createProposalFn({ data: { place, text, source, context: c.context, here, confirmMany: c.confirmMany } }), t("edit.failedSave"));
+    const save = useEditMutation(() => createProposalFn({ data: { place, text, source } }), t("edit.failedSave"));
     const clean = cleanText(text);
     const sameAsGame = line.ruGame !== null && clean === cleanText(line.ruGame);
     const canSave = clean.length > 0 && !sameAsGame && !save.isPending;
-    const several = line.places > CONFIRM_PLACES;
 
     const offer = useContext(WordReplaceOffer);
-    const done = {
-        onSuccess: () => {
-            dropDraft(place);
-            onClose();
-            // One word changed for another (Бибек → Байбик): offer it in the other lines.
-            const swap = wordSwap(initial, text);
-            if (swap && offer) offer({ ...swap, skip: line.editKey });
-        },
+    const finish = (saved: string) => {
+        onClose();
+        // One word changed for another (Бибек → Байбик): offer it in the other lines.
+        const swap = wordSwap(initial, saved);
+        if (swap && offer) offer({ ...swap, skip: line.textKey });
     };
     const submit = () => {
         if (!canSave) return;
-        if (several && !context) setAsking(true);
-        else save.mutate({ context, confirmMany: false }, done);
+        save.mutate(undefined, {
+            onSuccess: () => {
+                dropDraft(place);
+                if (line.places > 1) setSpreading(text);
+                else finish(text);
+            },
+        });
     };
 
     return (
@@ -1191,14 +1190,13 @@ export function ProposalEditor({ line, place, initial, source, context, here = n
             <TokenEditor key={boxKey} id={id} initial={start} nickname={nickname} palette={tools.palette} tags={tools.tags} lookup={tools.lookup} onChange={change} onSubmit={submit} onCancel={close} labels={tools.labels} describedBy={hintId} />
             <TagsWarning en={line.en} text={text} words={tools.words} t={t} />
             <GlossaryWarning text={text} terms={line.terms} t={t} />
-            {context ? null : <MixedGenderNote line={line} text={text} t={t} />}
             <span id={hintId} className="text-subtle-foreground text-xs">
                 {t("save.proposalOnly")}
             </span>
             {line.ruGameMatch === "lines" || line.en.includes("\n") ? <span className="text-subtle-foreground text-xs">{t("editor.wholeEntry")}</span> : null}
             {sameAsGame ? <span className="text-subtle-foreground text-xs">{t("editor.sameAsGame")}</span> : null}
-            {line.levelTexts > 0 && !context ? <span className="text-subtle-foreground text-xs">{t("levels.hint", { count: line.levelTexts })}</span> : null}
-            {context ? <span className="text-subtle-foreground text-xs">{here ? t("editor.onlyHere") : t("editor.contextOnly")}</span> : <PlacesNote line={line} place={place} text={text} nickname={nickname} t={t} />}
+            {line.levelTexts > 0 ? <span className="text-subtle-foreground text-xs">{t("levels.hint", { count: line.levelTexts })}</span> : null}
+            <PlacesNote line={line} place={place} text={text} nickname={nickname} t={t} />
             <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={submit} disabled={!canSave}>
                     {save.isPending ? <Spinner /> : null}
@@ -1209,7 +1207,7 @@ export function ProposalEditor({ line, place, initial, source, context, here = n
                 </Button>
                 <span className="text-subtle-foreground text-xs">{t("editor.keys")}</span>
             </div>
-            {asking ? <SaveDialog open={asking} onOpenChange={setAsking} place={place} places={line.places} allowContext={line.contextAllowed} here={here} pending={save.isPending} onSave={(c) => save.mutate({ context: c, confirmMany: !c }, done)} nickname={nickname} text={text} t={t} /> : null}
+            {spreading !== null ? <SpreadDialog place={place} places={line.places} text={spreading} nickname={nickname} onDone={() => finish(spreading)} t={t} /> : null}
         </div>
     );
 }

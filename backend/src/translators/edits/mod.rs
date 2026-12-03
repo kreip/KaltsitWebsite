@@ -1,7 +1,8 @@
 //! Line editing: proposals, "keep as in the
-//! game", comments and "My edits". Everything is keyed by the English of the
-//! dictionary entry (`story_lines.edit_key`), so one decision holds wherever
-//! the line stands.
+//! game", comments and "My edits". Everything is keyed by its place (пункт 27:
+//! one proposal = one place; `story_lines.place_key`, `text_places.place_key`);
+//! `text_key` keeps the English it was made for, and the places with the same
+//! English are offered the same text at once.
 
 pub mod db;
 pub mod dto;
@@ -21,6 +22,7 @@ use dto::{EditPlace, KeyEdits, OutdatedEdit};
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(routes::create_proposal))
+        .routes(routes!(routes::spread_proposal))
         .routes(routes!(routes::rewrite_proposal, routes::delete_proposal))
         .routes(routes!(routes::proposal_versions))
         .routes(routes!(routes::line_history))
@@ -84,13 +86,19 @@ pub async fn attach_at(
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let counts = db::place_counts(pool, &keys).await?;
+    let texts: Vec<String> = lines
+        .iter()
+        .map(|l| l.text_key.clone())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let counts = db::place_counts(pool, &texts).await?;
     let edits = db::key_edits(pool, &keys).await?;
-    let before = db::ru_before(pool, &keys).await?;
+    let before = db::ru_before(pool, &texts).await?;
     let by_key: HashMap<&str, &KeyEdits> = edits.iter().map(|e| (e.edit_key.as_str(), e)).collect();
     for (l, here) in lines.iter_mut().zip(places) {
-        l.places = counts.get(&l.edit_key).copied().unwrap_or(1).max(1);
-        if let Some((text, at)) = before.get(&l.edit_key) {
+        l.places = counts.get(&l.text_key).copied().unwrap_or(1).max(1);
+        if let Some((text, at)) = before.get(&l.text_key) {
             l.ru_game_before = Some(text.clone());
             l.ru_game_changed_at = Some(at.timestamp());
         }

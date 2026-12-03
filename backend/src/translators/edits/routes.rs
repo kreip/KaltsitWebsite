@@ -11,9 +11,9 @@ use utoipa::ToSchema;
 use super::db::{self, PlaceLine};
 use super::dto::{
     AgreementInput, CommentInput, EditPlace, EditRows, EditsQuery, KeyPlaces, LineHistory,
-    ProposalInput, ProposalRewrite, ProposalVersion, ResolveInput,
+    ProposalInput, ProposalRewrite, ProposalVersion, ResolveInput, SpreadDone, SpreadInput,
 };
-use super::status::{self, CONFIRM_PLACES};
+use super::status;
 use crate::app::error::ApiError;
 use crate::app::extractors::auth::MaybeAuthUser;
 use crate::app::state::AppState;
@@ -33,37 +33,12 @@ async fn editable_place(state: &AppState, place: &EditPlace) -> Result<PlaceLine
     let line = db::place_line(&state.db, place)
         .await?
         .ok_or(ApiError::NotFound)?;
-    if !status::editable(&line.edit_key) {
+    if !status::editable(&line.text_key) {
         return Err(ApiError::BadRequest(
             "this line has nothing to translate".into(),
         ));
     }
     Ok(line)
-}
-
-/// 409 when a proposal for every place of an entry that stands in more
-/// places than [`CONFIRM_PLACES`] was not confirmed with the list in front of
-/// the caller. A proposal for one place needs no confirmation.
-async fn check_many(
-    state: &AppState,
-    key: &str,
-    confirmed: bool,
-    context: bool,
-) -> Result<(), ApiError> {
-    if confirmed || context {
-        return Ok(());
-    }
-    let n = db::place_counts(&state.db, &[key.to_owned()])
-        .await?
-        .get(key)
-        .copied()
-        .unwrap_or(0);
-    if n > CONFIRM_PLACES {
-        return Err(ApiError::Conflict(format!(
-            "the line stands in {n} places: confirm the edit"
-        )));
-    }
-    Ok(())
 }
 
 /// The text as stored, or 400; also 400 when it is the game's Russian unchanged.
@@ -82,11 +57,9 @@ fn proposal_text(text: &str, ru_game: Option<&str>) -> Result<String, ApiError> 
     Ok(text)
 }
 
-/// Write the caller's proposal for the line's dictionary entry, or rewrite
-/// the one they have (a new version). With `context`: for this place only —
-/// a story line, or outside the story (with `here`) a field of a game
-/// object, which asks the pack's maintainer for a separate translation
-/// there. Members only.
+/// Write the caller's proposal for the place, or rewrite the one they have
+/// there (a new version). One proposal = one place (пункт 27): the places with
+/// the same English get it with `/translators/proposals/spread`. Members only.
 #[utoipa::path(
     post,
     path = "/translators/proposals",
@@ -118,38 +91,82 @@ pub async fn create_proposal(
         ));
     }
     let line = editable_place(&state, &input.place).await?;
-    // Outside the story the game shows one translation everywhere: "only here" must name
-    // the place of the game data it asks a separate translation for.
-    let here = match (input.context && input.place.is_text(), &input.here) {
-        (true, Some(here)) => {
-            if !db::game_place_exists(&state.db, &line.edit_key, here).await? {
-                return Err(ApiError::BadRequest(
-                    "the game data does not show this text at that place".into(),
-                ));
-            }
-            Some(here)
-        }
-        (true, None) => {
-            return Err(ApiError::BadRequest(
-                "a text outside the story has one translation everywhere: name the place a separate one is needed at".into(),
-            ));
-        }
-        (false, _) => None,
-    };
     let text = proposal_text(&input.text, line.ru_game.as_deref())?;
-    check_many(&state, &line.edit_key, input.confirm_many, input.context).await?;
     let id = db::upsert_proposal(
         &state.db,
         &line.edit_key,
         &input.place,
         &text,
         &input.source,
-        input.context,
-        here,
+        false,
+        None,
         me.id,
     )
     .await?;
     Ok(Json(EditCreated { id }))
+}
+
+/// «Тот же английский ещё в N местах — заменить и там?»: the caller's proposal at
+/// a place written at the ticked places showing the same English (each its own
+/// proposal), all of them one edit in the Edits list (a batch `same`). Members only.
+#[utoipa::path(
+    post,
+    path = "/translators/proposals/spread",
+    tag = "translators",
+    security(("bearer_auth" = [])),
+    request_body = SpreadInput,
+    responses(
+        (status = 200, description = "How many places got the proposal.", body = SpreadDone),
+        (status = 400, response = crate::app::openapi::responses::BadRequest),
+        (status = 401, response = crate::app::openapi::responses::Unauthorized),
+        (status = 403, response = crate::app::openapi::responses::Forbidden),
+        (status = 404, response = crate::app::openapi::responses::NotFound),
+        (status = 500, response = crate::app::openapi::responses::InternalError)
+    )
+)]
+pub async fn spread_proposal(
+    State(state): State<AppState>,
+    auth: MaybeAuthUser,
+    Json(input): Json<SpreadInput>,
+) -> Result<Json<SpreadDone>, ApiError> {
+    let me = require_member(&state, &auth).await?;
+    if input.keys.len() > 2000 {
+        return Err(ApiError::BadRequest("at most 2000 places at once".into()));
+    }
+    let line = editable_place(&state, &input.place).await?;
+    let (id, text, source) = db::my_live_proposal(&state.db, &line.edit_key, me.id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let mut ids = vec![id];
+    let mut skipped = 0;
+    for key in input.keys.iter().filter(|k| **k != line.edit_key) {
+        let Some(there) = db::line_by_key(&state.db, key).await? else {
+            skipped += 1;
+            continue;
+        };
+        let same_game = there
+            .ru_game
+            .as_deref()
+            .and_then(status::clean_text)
+            .as_deref()
+            == Some(text.as_str());
+        if there.text_key != line.text_key || !status::editable(&there.text_key) || same_game {
+            skipped += 1;
+            continue;
+        }
+        let place = db::place_of_key(&state.db, key).await?;
+        ids.push(
+            db::upsert_proposal(&state.db, key, &place, &text, &source, false, None, me.id).await?,
+        );
+    }
+    if ids.len() > 1 {
+        let batch = db::new_batch(&state.db, "same", &line.text_key, &text, me.id).await?;
+        db::set_batch(&state.db, batch, &ids).await?;
+    }
+    Ok(Json(SpreadDone {
+        created: i32::try_from(ids.len() - 1).unwrap_or(i32::MAX),
+        skipped,
+    }))
 }
 
 /// Rewrite one's own proposal (a new version). Members only.
@@ -177,7 +194,7 @@ pub async fn rewrite_proposal(
     Json(input): Json<ProposalRewrite>,
 ) -> Result<StatusCode, ApiError> {
     let me = require_member(&state, &auth).await?;
-    let (key, author, old, source, context) = db::proposal_owner(&state.db, id)
+    let (key, author, old, source, _) = db::proposal_owner(&state.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
     if author != me.id {
@@ -188,7 +205,6 @@ pub async fn rewrite_proposal(
     if text == old {
         return Ok(StatusCode::NO_CONTENT);
     }
-    check_many(&state, &key, input.confirm_many, context).await?;
     db::rewrite_proposal(&state.db, id, &text, &source, me.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -278,7 +294,14 @@ pub async fn line_history(
     let line = db::place_line(&state.db, &place)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let events = db::history(&state.db, &line.edit_key, &place, line.ru_game.as_deref()).await?;
+    let events = db::history(
+        &state.db,
+        &line.edit_key,
+        &line.text_key,
+        &place,
+        line.ru_game.as_deref(),
+    )
+    .await?;
     Ok(Json(LineHistory {
         edit_key: line.edit_key,
         ru_game: line.ru_game,
@@ -559,12 +582,13 @@ pub async fn places(
     let line = db::place_line(&state.db, &place)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let total = db::place_counts(&state.db, std::slice::from_ref(&line.edit_key))
+    // The places of the same English; `edit_key` names this one among them.
+    let total = db::place_counts(&state.db, std::slice::from_ref(&line.text_key))
         .await?
-        .get(&line.edit_key)
+        .get(&line.text_key)
         .copied()
         .unwrap_or(0);
-    let places = db::places(&state.db, &line.edit_key, 500).await?;
+    let places = db::places(&state.db, &line.text_key, 500).await?;
     Ok(Json(KeyPlaces {
         edit_key: line.edit_key,
         total,
@@ -943,23 +967,22 @@ pub async fn matching_lines(
     if input.story_ids.len() > 2_000 {
         return Err(ApiError::BadRequest("at most 2000 stories".into()));
     }
-    // Every story line of the entries looked at (a section's: those that stand in the story).
+    // The story lines looked at (a section's: those whose English stands in the section), each
+    // a place of its own: not approved there, no live proposal there.
     let rows: Vec<Row> = sqlx::query_as(
-        "WITH keys AS (
-             SELECT DISTINCT edit_key FROM translators.story_lines
-             WHERE server = $1 AND story_id = ANY($2) AND lettered
-             UNION
+        "WITH section_keys AS (
              SELECT DISTINCT edit_key FROM translators.text_places
              WHERE server = $1 AND section = $3)
          SELECT s.story_id, s.line, s.part, s.ord, s.edit_key, s.en, s.ru_game, s.sova, s.ai
-         FROM translators.story_lines s JOIN keys k ON k.edit_key = s.edit_key
+         FROM translators.story_lines s
          WHERE s.server = $1 AND s.lettered
+           AND (s.story_id = ANY($2) OR s.edit_key IN (SELECT edit_key FROM section_keys))
            AND NOT EXISTS (SELECT 1 FROM translators.approvals a
-                           WHERE a.edit_key = s.edit_key AND a.outdated_at IS NULL)
+                           WHERE a.edit_key = s.place_key AND a.outdated_at IS NULL)
            AND NOT EXISTS (SELECT 1 FROM translators.proposals p
-                           WHERE p.edit_key = s.edit_key AND p.deleted_at IS NULL
+                           WHERE p.edit_key = s.place_key AND p.deleted_at IS NULL
                              AND p.rejected_at IS NULL AND p.outdated_at IS NULL)
-         ORDER BY s.edit_key, s.story_id, s.ord",
+         ORDER BY s.story_id, s.ord",
     )
     .bind(crate::translators::SERVER)
     .bind(&input.story_ids)
@@ -968,31 +991,13 @@ pub async fn matching_lines(
     .fetch_all(&state.db)
     .await?;
     let mut lines: Vec<super::dto::MatchingLine> = Vec::new();
-    let mut at = 0;
-    while at < rows.len() {
-        let key = &rows[at].4;
-        let end = rows[at..]
-            .iter()
-            .position(|r| &r.4 != key)
-            .map_or(rows.len(), |n| at + n);
-        let group = &rows[at..end];
-        at = end;
-        let mut variants = 0;
-        let all_equal = group.iter().all(|(_, _, _, _, _, _, ru, sova, ai)| {
-            let Some(ru) = ru else { return false };
-            [sova, ai].into_iter().flatten().all(|v| {
-                variants += 1;
-                status::same_text(v, ru)
-            })
-        });
-        if !all_equal || variants == 0 {
+    for first in &rows {
+        let (_, _, _, _, _, _, ru, sova, ai) = first;
+        let Some(ru) = ru else { continue };
+        let variants: Vec<&String> = [sova, ai].into_iter().flatten().collect();
+        if variants.is_empty() || !variants.iter().all(|v| status::same_text(v, ru)) {
             continue;
         }
-        // The first place in the chosen stories, else the entry's first story line.
-        let first = group
-            .iter()
-            .find(|r| input.story_ids.contains(&r.0))
-            .unwrap_or(&group[0]);
         lines.push(super::dto::MatchingLine {
             place: EditPlace {
                 story_id: first.0.clone(),
@@ -1011,10 +1016,9 @@ pub async fn matching_lines(
     Ok(Json(super::dto::MatchingLines { lines }))
 }
 
-/// The entries «Утвердить старый пак…» offers in some stories (one, or a
+/// The places «Утвердить старый пак…» offers in some stories (one, or a
 /// chapter's) or a game section: the textmap has them with no translation and
-/// the old pack had one; not approved yet, and translated by the textmap
-/// nowhere else (an approval holds for every place of the entry). Each with
+/// the old pack had one; not approved there yet (each place on its own). Each with
 /// its errors: the page unticks those and the ones with proposals. A
 /// translator or an admin; approved through `POST /translators/approvals/batch`
 /// with the variant `old`.
@@ -1046,6 +1050,7 @@ pub async fn old_pack_lines(
     if input.story_ids.len() > 2_000 {
         return Err(ApiError::BadRequest("at most 2000 stories".into()));
     }
+    // Each place on its own (one approval = one place).
     const NOT_APPROVED: &str = "NOT EXISTS (SELECT 1 FROM translators.approvals a
                                 WHERE a.edit_key = {k} AND a.outdated_at IS NULL)";
     const PROPOSED: &str = "EXISTS (SELECT 1 FROM translators.proposals p
@@ -1055,17 +1060,13 @@ pub async fn old_pack_lines(
         Vec::new()
     } else {
         sqlx::query_as(&format!(
-            "SELECT * FROM (
-                 SELECT DISTINCT ON (s.edit_key) s.story_id, s.line, s.part, s.ord, s.en, s.ru_old, {proposed}
-                 FROM translators.story_lines s
-                 WHERE s.server = $1 AND s.story_id = ANY($2) AND s.lettered AND s.tm_key IS NOT NULL
-                   AND s.ru_game IS NULL AND s.ru_old IS NOT NULL AND {not_approved}
-                   AND NOT EXISTS (SELECT 1 FROM translators.story_lines o
-                                   WHERE o.server = s.server AND o.edit_key = s.edit_key AND o.ru_game IS NOT NULL)
-                 ORDER BY s.edit_key, s.story_id, s.ord
-             ) x ORDER BY story_id, ord",
-            proposed = PROPOSED.replace("{k}", "s.edit_key"),
-            not_approved = NOT_APPROVED.replace("{k}", "s.edit_key"),
+            "SELECT s.story_id, s.line, s.part, s.ord, s.en, s.ru_old, {proposed}
+             FROM translators.story_lines s
+             WHERE s.server = $1 AND s.story_id = ANY($2) AND s.lettered AND s.tm_key IS NOT NULL
+               AND s.ru_game IS NULL AND s.ru_old IS NOT NULL AND {not_approved}
+             ORDER BY s.story_id, s.ord",
+            proposed = PROPOSED.replace("{k}", "s.place_key"),
+            not_approved = NOT_APPROVED.replace("{k}", "s.place_key"),
         ))
         .bind(crate::translators::SERVER)
         .bind(&input.story_ids)
@@ -1079,17 +1080,15 @@ pub async fn old_pack_lines(
             None | Some("") => Vec::new(),
             Some(section) => {
                 sqlx::query_as(&format!(
-                    "SELECT t.edit_key, md5(t.edit_key), t.en, t.ru_old, {proposed},
+                    "SELECT p.place_key, '', t.en, t.ru_old, {proposed},
                             p.section, p.object_id, p.object_en, p.field, p.idx, p.note
-                     FROM translators.texts t
-                     JOIN LATERAL (SELECT * FROM translators.text_places p
-                                   WHERE p.server = t.server AND p.edit_key = t.edit_key AND p.section = $2
-                                   ORDER BY p.object_id, p.ord LIMIT 1) p ON TRUE
-                     WHERE t.server = $1 AND t.lettered AND t.tm_entries > 0 AND t.ru IS NULL
-                       AND t.ru_old IS NOT NULL AND {not_approved}
+                     FROM translators.text_places p
+                     JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
+                     WHERE p.server = $1 AND p.section = $2 AND p.tm_key IS NOT NULL AND p.ru IS NULL
+                       AND t.lettered AND t.ru_old IS NOT NULL AND {not_approved}
                      ORDER BY p.object_en, p.object_id, p.ord",
-                    proposed = PROPOSED.replace("{k}", "t.edit_key"),
-                    not_approved = NOT_APPROVED.replace("{k}", "t.edit_key"),
+                    proposed = PROPOSED.replace("{k}", "p.place_key"),
+                    not_approved = NOT_APPROVED.replace("{k}", "p.place_key"),
                 ))
                 .bind(crate::translators::SERVER)
                 .bind(section)
@@ -1129,10 +1128,10 @@ pub async fn old_pack_lines(
             )
             .collect();
         out.extend(texts.into_iter().map(
-            |(key, md5, en, ru, has_proposals, section, object_id, object_en, field, idx, note)| {
+            |(key, _, en, ru, has_proposals, section, object_id, object_en, field, idx, note)| {
                 super::dto::OldPackLine {
                     problems: errors(&en, &ru),
-                    place: EditPlace::text_by_md5(&key, &md5),
+                    place: EditPlace::text(&key),
                     ord: 0,
                     at: Some(TextAt {
                         section,

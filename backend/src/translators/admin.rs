@@ -36,7 +36,10 @@ pub async fn request_open(pool: &PgPool, user: Uuid) -> Result<bool, sqlx::Error
     .await
 }
 
-pub(crate) async fn require_admin(state: &AppState, auth: &MaybeAuthUser) -> Result<Member, ApiError> {
+pub(crate) async fn require_admin(
+    state: &AppState,
+    auth: &MaybeAuthUser,
+) -> Result<Member, ApiError> {
     let me = require_member(state, auth).await?;
     if !me.administers() {
         return Err(ApiError::Forbidden);
@@ -563,10 +566,10 @@ pub async fn section_stats(pool: &PgPool) -> Result<Vec<SectionStats>, sqlx::Err
              COUNT(*) FILTER (WHERE s.ru_game IS NOT NULL)::int AS ru,
              COUNT(*) FILTER (WHERE a.edit_key IS NOT NULL OR NOT s.lettered)::int AS approved,
              COUNT(*) FILTER (WHERE s.lettered AND a.edit_key IS NULL AND EXISTS (
-                 SELECT 1 FROM translators.proposals p WHERE p.edit_key = s.edit_key
+                 SELECT 1 FROM translators.proposals p WHERE p.edit_key = COALESCE(s.place_key, s.edit_key)
                  AND p.deleted_at IS NULL AND p.rejected_at IS NULL AND p.outdated_at IS NULL))::int AS waiting
          FROM translators.story_lines s
-         LEFT JOIN translators.approvals a ON a.edit_key = s.edit_key AND a.outdated_at IS NULL
+         LEFT JOIN translators.approvals a ON a.edit_key = COALESCE(s.place_key, s.edit_key) AND a.outdated_at IS NULL
          WHERE s.server = $1",
     )
     .bind(SERVER)
@@ -575,15 +578,17 @@ pub async fn section_stats(pool: &PgPool) -> Result<Vec<SectionStats>, sqlx::Err
     let mut out = vec![story];
     out.extend(
         sqlx::query_as::<_, SectionStats>(
+            // A text is approved when one of its places is (edits are keyed by place, `text_key` the English).
             "SELECT x.section, COUNT(*)::int AS total,
                  COUNT(*) FILTER (WHERE t.ru IS NOT NULL)::int AS ru,
-                 COUNT(*) FILTER (WHERE a.edit_key IS NOT NULL OR NOT t.lettered)::int AS approved,
-                 COUNT(*) FILTER (WHERE t.lettered AND a.edit_key IS NULL AND EXISTS (
-                     SELECT 1 FROM translators.proposals p WHERE p.edit_key = t.edit_key
+                 COUNT(*) FILTER (WHERE a.ok OR NOT t.lettered)::int AS approved,
+                 COUNT(*) FILTER (WHERE t.lettered AND NOT a.ok AND EXISTS (
+                     SELECT 1 FROM translators.proposals p WHERE p.text_key = t.edit_key AND p.by_place
                      AND p.deleted_at IS NULL AND p.rejected_at IS NULL AND p.outdated_at IS NULL))::int AS waiting
              FROM translators.texts t
              CROSS JOIN LATERAL unnest(t.sections) AS x(section)
-             LEFT JOIN translators.approvals a ON a.edit_key = t.edit_key AND a.outdated_at IS NULL
+             CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM translators.approvals y
+                 WHERE y.text_key = t.edit_key AND y.by_place AND y.outdated_at IS NULL) AS ok) a
              WHERE t.server = $1 AND x.section <> 'story'
              GROUP BY x.section",
         )
@@ -734,14 +739,14 @@ pub async fn test_edits(
     type Row = (String, String, String, String, String, bool, DateTime<Utc>);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT * FROM (
-             SELECT 'proposal' AS kind, p.id::text AS id, p.edit_key AS en, p.text, p.story_id,
+             SELECT 'proposal' AS kind, p.id::text AS id, COALESCE(p.text_key, p.edit_key) AS en, p.text, p.story_id,
                     (p.approved_at IS NOT NULL OR EXISTS (SELECT 1 FROM translators.approvals a
                         WHERE a.edit_key = p.edit_key AND a.proposal_id = p.id)) AS approved,
                     p.updated_at AS at
              FROM translators.proposals p JOIN users u ON u.id = p.author_id
              WHERE u.uid = $1 AND p.deleted_at IS NULL
              UNION ALL
-             SELECT 'approval', md5(a.edit_key), a.edit_key, a.text, a.story_id, TRUE, a.approved_at
+             SELECT 'approval', md5(a.edit_key), COALESCE(a.text_key, a.edit_key), a.text, a.story_id, TRUE, a.approved_at
              FROM translators.approvals a JOIN users u ON u.id = a.approved_by
              WHERE u.uid = $1 AND NOT EXISTS (SELECT 1 FROM translators.proposals p
                  JOIN users pu ON pu.id = p.author_id

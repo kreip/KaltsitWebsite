@@ -85,6 +85,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "t029_old_pack",
         include_str!("migrations/t029_old_pack.sql"),
     ),
+    (
+        "t030_by_place",
+        include_str!("migrations/t030_by_place.sql"),
+    ),
 ];
 
 pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::Error> {
@@ -188,6 +192,7 @@ struct Row {
     artem: Option<String>,
     ai: Option<String>,
     edit_key: String,
+    place_key: Option<String>,
     cn_only: bool,
     ru_old: Option<String>,
     tm_key: Option<String>,
@@ -204,7 +209,7 @@ pub async fn story_lines(
 ) -> Result<Vec<TranslatorLine>, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT line, part, kind, speaker_en, speaker_ru, en, ru_game, ru_game_source, ru_game_match,
-                plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, cn_only, ru_old, tm_key,
+                plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, place_key, cn_only, ru_old, tm_key,
                 CASE WHEN $3 THEN sova END AS sova,
                 CASE WHEN $3 THEN artem END AS artem,
                 CASE WHEN $3 THEN ai END AS ai
@@ -220,7 +225,7 @@ pub async fn story_lines(
     Ok(rows.into_iter().map(Row::into_line).collect())
 }
 
-/// The first story line holding each key (in story order), with its story:
+/// The first story line holding each English (in story order), with its story:
 /// a text the search found is shown and edited there.
 pub async fn first_story_lines(
     pool: &PgPool,
@@ -229,7 +234,7 @@ pub async fn first_story_lines(
 ) -> Result<Vec<(String, TranslatorLine)>, sqlx::Error> {
     let rows: Vec<(String, Row)> = sqlx::query_as::<_, StoryRow>(
         "SELECT DISTINCT ON (edit_key) story_id, line, part, kind, speaker_en, speaker_ru, en, ru_game,
-                ru_game_source, ru_game_match, plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, cn_only, ru_old, tm_key, sova, artem, ai
+                ru_game_source, ru_game_match, plugin_role, ru_dict, speaker_cn, cn, speaker_gender, edit_key, place_key, cn_only, ru_old, tm_key, sova, artem, ai
          FROM translators.story_lines
          WHERE server = $1 AND edit_key = ANY($2)
          ORDER BY edit_key, story_id, ord",
@@ -276,8 +281,6 @@ impl Row {
             speaker_cn: r.speaker_cn,
             cn: r.cn.clone(),
             speaker_gender: r.speaker_gender,
-            mixed_gender: false,
-            mixed_speakers: Vec::new(),
             owner: None,
             sova: r.sova,
             artem: r.artem,
@@ -290,9 +293,9 @@ impl Row {
             } else {
                 super::edits::status::editable(&r.edit_key)
             },
-            // Every story line may get a proposal for its place only (a CN-only line is one place already).
-            context_allowed: !r.cn_only,
-            edit_key: r.edit_key,
+            context_allowed: false,
+            edit_key: r.place_key.unwrap_or_else(|| r.edit_key.clone()),
+            text_key: r.edit_key,
             places: 1,
             status: String::new(),
             variant_glossary: Vec::new(),

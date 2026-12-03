@@ -44,4 +44,12 @@ export type KeyPlace = {
      * What tells a game data place from others at its field (`TextAt.note`; a textmap place: the rest of its key).
      */
     note: string | null;
+    /**
+     * The place's key: its edits are keyed by it.
+     */
+    key: string;
+    /**
+     * The text approved at the place, if any.
+     */
+    approved: string | null;
 };

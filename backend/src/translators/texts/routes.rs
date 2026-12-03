@@ -13,7 +13,7 @@ use crate::app::extractors::auth::MaybeAuthUser;
 use crate::app::state::AppState;
 use crate::translators::SERVER;
 use crate::translators::dto::TranslatorLine;
-use crate::translators::edits::dto::{EditPlace, GameHere, KeyEdits};
+use crate::translators::edits::dto::EditPlace;
 use crate::translators::edits::{self, status};
 use crate::translators::routes::{for_guest, require_member, require_reader};
 
@@ -40,7 +40,6 @@ const STATUSES: &[&str] = &[
     "newlines",
     "longer",
     "gender",
-    "mixedGender",
     "addressCn",
 ];
 
@@ -167,7 +166,7 @@ pub async fn object_lines(
         .flatten();
     let places: Vec<EditPlace> = texts
         .iter()
-        .map(|t| EditPlace::text_by_md5(&t.hit.edit_key, &t.hit.key_md5))
+        .map(|t| EditPlace::text(&hit_key(&t.hit)))
         .collect();
     let mut lines: Vec<TranslatorLine> = texts
         .iter()
@@ -196,20 +195,6 @@ pub async fn object_lines(
     }
     fill_level_counts(&state, &places, &mut lines).await?;
     let edits = edits::attach_at(&state.db, &places, &mut lines, |_| false).await?;
-    let here: Vec<Option<GameHere>> = texts
-        .iter()
-        .map(|t| {
-            Some(GameHere {
-                section: query.section.clone(),
-                object_id: t.object_id.clone(),
-                object_en: None,
-                field: t.field.clone(),
-                idx: t.idx,
-            })
-        })
-        .collect();
-    settle_here(&mut lines, &places, &here, &edits);
-    super::speakers::fill(&state.db, SERVER, &mut lines, &edits).await?;
     let owners: Vec<Option<&str>> = texts
         .iter()
         .map(|t| super::speakers::operator_at(&query.section, &t.object_id))
@@ -260,6 +245,14 @@ fn check(query: &TextQuery) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// The key a found text is edited at: its first place of the game data, else
+/// (a dictionary's entry with no place) `text:<md5>`.
+fn hit_key(hit: &TextHit) -> String {
+    hit.place_key
+        .clone()
+        .unwrap_or_else(|| edits::db::text_only_key(&hit.key_md5))
+}
+
 /// A found text outside the story, as a line of the table.
 fn text_line(hit: &TextHit) -> TranslatorLine {
     TranslatorLine {
@@ -269,7 +262,8 @@ fn text_line(hit: &TextHit) -> TranslatorLine {
         speaker_en: String::new(),
         speaker_ru: None,
         en: hit.en.clone(),
-        ru_game: hit.ru.clone(),
+        // The textmap's translation at the text's first place, when the textmap has it.
+        ru_game: hit.ru_here.clone().unwrap_or_else(|| hit.ru.clone()),
         ru_old: hit.ru_old.clone(),
         tm_key: hit.tm_key.clone(),
         ru_game_before: None,
@@ -281,14 +275,13 @@ fn text_line(hit: &TextHit) -> TranslatorLine {
         speaker_cn: None,
         cn: hit.cn.clone(),
         speaker_gender: None,
-        mixed_gender: false,
-        mixed_speakers: Vec::new(),
         owner: None,
         sova: None,
         artem: None,
         ai: None,
         terms: Vec::new(),
-        edit_key: hit.edit_key.clone(),
+        edit_key: hit_key(hit),
+        text_key: hit.edit_key.clone(),
         editable: status::editable(&hit.edit_key),
         context_allowed: false,
         places: hit.places,
@@ -335,7 +328,7 @@ pub async fn search_lines(
         crate::translators::db::first_story_lines(&state.db, SERVER, &keys)
             .await?
             .into_iter()
-            .map(|(id, l)| (l.edit_key.clone(), (id, l)))
+            .map(|(id, l)| (l.text_key.clone(), (id, l)))
             .collect();
     let mut places: Vec<EditPlace> = Vec::with_capacity(hits.len());
     let mut lines: Vec<TranslatorLine> = Vec::with_capacity(hits.len());
@@ -351,7 +344,7 @@ pub async fn search_lines(
                 lines.push(line);
             }
             None => {
-                places.push(EditPlace::text_by_md5(&hit.edit_key, &hit.key_md5));
+                places.push(EditPlace::text(&hit_key(hit)));
                 lines.push(text_line(hit));
             }
         }
@@ -389,9 +382,6 @@ pub async fn search_lines(
     }
     fill_level_counts(&state, &places, &mut lines).await?;
     let edits = edits::attach_at(&state.db, &places, &mut lines, |_| false).await?;
-    let here: Vec<Option<GameHere>> = hits.iter().map(game_here).collect();
-    settle_here(&mut lines, &places, &here, &edits);
-    super::speakers::fill(&state.db, SERVER, &mut lines, &edits).await?;
     // A found text is its first operator's, as «Where» names its place.
     let owners: Vec<Option<&str>> = hits
         .iter()
@@ -485,53 +475,6 @@ pub async fn text_summary(
     Ok(Json(db::summary(&state.db, SERVER, &query).await?))
 }
 
-/// The game's place a found text is shown at (its first), as the page names it (`SearchTab.tsx::gameHere`).
-fn game_here(hit: &TextHit) -> Option<GameHere> {
-    let at = hit.at.first().filter(|a| a.story_id.is_none())?;
-    Some(GameHere {
-        section: at.section.clone(),
-        object_id: at.object_id.clone()?,
-        object_en: None,
-        field: at.field.clone()?,
-        idx: at.idx.unwrap_or(0),
-    })
-}
-
-/// Outside the story every place of an entry is one `EditPlace`, so a translation approved for one
-/// operator's line would read as every other's: a row is approved by a one-place proposal only when
-/// the proposal names the row's own place.
-fn settle_here(
-    lines: &mut [TranslatorLine],
-    places: &[EditPlace],
-    here: &[Option<GameHere>],
-    edits: &[KeyEdits],
-) {
-    for ((line, place), here) in lines.iter_mut().zip(places).zip(here) {
-        if !place.is_text() || !line.editable || line.status != "approved" {
-            continue;
-        }
-        let Some(e) = edits.iter().find(|e| e.edit_key == line.edit_key) else {
-            continue;
-        };
-        let own = e
-            .proposals
-            .iter()
-            .filter(|p| p.context && p.approved_at.is_some())
-            .any(|p| match (&p.here, here) {
-                (Some(a), Some(b)) => same_game_place(a, b),
-                (Some(_), None) => false,
-                (None, _) => true,
-            });
-        if e.approval.is_none() && !own {
-            "proposed".clone_into(&mut line.status);
-        }
-    }
-}
-
-fn same_game_place(a: &GameHere, b: &GameHere) -> bool {
-    (&a.section, &a.object_id, &a.field, a.idx) == (&b.section, &b.object_id, &b.field, b.idx)
-}
-
 /// How many skill level entries each text's template has, for the texts
 /// outside the story (`TranslatorLine::level_texts`).
 async fn fill_level_counts(
@@ -543,12 +486,12 @@ async fn fill_level_counts(
         .iter()
         .zip(places)
         .filter(|(_, p)| p.is_text())
-        .map(|(l, _)| l.edit_key.clone())
+        .map(|(l, _)| l.text_key.clone())
         .collect();
     let counts = db::level_counts(&state.db, SERVER, &keys).await?;
     for (l, p) in lines.iter_mut().zip(places) {
         if p.is_text() {
-            l.level_texts = counts.get(&l.edit_key).copied().unwrap_or(0);
+            l.level_texts = counts.get(&l.text_key).copied().unwrap_or(0);
         }
     }
     Ok(())
@@ -590,10 +533,14 @@ pub async fn apply_levels(
             "a proposal for one place only cannot be applied to the levels".into(),
         ));
     }
-    let template = db::text_en(&state.db, SERVER, &key)
+    // The template's English (the proposal is keyed by its place).
+    let english = edits::db::line_by_key(&state.db, &key)
         .await?
-        .unwrap_or_else(|| key.clone());
-    let entries = db::level_entries(&state.db, SERVER, &key).await?;
+        .map_or_else(|| key.clone(), |l| l.text_key);
+    let template = db::text_en(&state.db, SERVER, &english)
+        .await?
+        .unwrap_or_else(|| english.clone());
+    let entries = db::level_entries(&state.db, SERVER, &english).await?;
     let mut created = 0;
     let mut skipped = 0;
     for (entry_key, en, ru) in entries {
@@ -612,28 +559,4 @@ pub async fn apply_levels(
         created += 1;
     }
     Ok(Json(LevelsApplied { created, skipped }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_separate_translation_is_for_its_own_operator() {
-        let at = |object: &str| GameHere {
-            section: "archives".to_owned(),
-            object_id: object.to_owned(),
-            object_en: None,
-            field: "voice.text".to_owned(),
-            idx: 17,
-        };
-        assert!(same_game_place(
-            &at("char_469_indigo"),
-            &at("char_469_indigo")
-        ));
-        assert!(!same_game_place(
-            &at("char_469_indigo"),
-            &at("char_457_blitz")
-        ));
-    }
 }

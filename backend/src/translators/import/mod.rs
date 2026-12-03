@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use sqlx::{PgPool, Postgres, QueryBuilder};
+use sqlx::{PgPool, Postgres, QueryBuilder, Transaction};
 use utoipa::ToSchema;
 
 use crate::app::services::story::StoryRef;
@@ -529,7 +529,11 @@ pub fn build(
         .map(|d| cn_only::collect(d, &en_ids, &arktr))
         .unwrap_or_default();
     summary.cn_only_stories = cn_only.len();
-    summary.cn_only_groups = cn_only.iter().map(|s| s.group_id.as_str()).collect::<HashSet<_>>().len();
+    summary.cn_only_groups = cn_only
+        .iter()
+        .map(|s| s.group_id.as_str())
+        .collect::<HashSet<_>>()
+        .len();
     for st in &cn_only {
         summary.cn_only_lines += st.lines.len();
         summary.cn_only_with_ai += st.lines.iter().filter(|l| l.ai.is_some()).count();
@@ -760,6 +764,7 @@ pub async fn store(
     }
     crate::translators::texts::db::store(&mut tx, server, &texts.rows, &texts.places).await?;
     crate::translators::texts::db::store_tags(&mut tx, server, &texts.tags).await?;
+    place_keys(&mut tx, server).await?;
     sqlx::query(
         "INSERT INTO translators.imports (server, started_at, summary) VALUES ($1, $2, $3)",
     )
@@ -769,4 +774,47 @@ pub async fn store(
     .execute(&mut *tx)
     .await?;
     tx.commit().await
+}
+
+/// [`place_keys`] on its own (the tests' lines, written without an import).
+pub async fn fill_place_keys(pool: &PgPool, server: &str) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    place_keys(&mut tx, server).await?;
+    tx.commit().await
+}
+
+/// Each story line's and each game data place's key: the textmap's, else the
+/// site's own (`line:<story>#<line>.<part>`, a CN-only line's `cn:…`,
+/// `at:<section>:<object>:<field>:<idx>:<md5 of the English>`). Edits are
+/// keyed by it (one proposal = one place); a key met twice gets `#2`, `#3`…
+async fn place_keys(tx: &mut Transaction<'_, Postgres>, server: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE translators.story_lines SET place_key = COALESCE(tm_key,
+             CASE WHEN edit_key LIKE 'cn:%' THEN edit_key
+                  ELSE 'line:' || story_id || '#' || line || '.' || part END)
+         WHERE server = $1",
+    )
+    .bind(server)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE translators.text_places SET place_key = COALESCE(tm_key,
+             'at:' || section || ':' || object_id || ':' || field || ':' || idx || ':' || left(md5(edit_key), 12))
+         WHERE server = $1",
+    )
+    .bind(server)
+    .execute(&mut **tx)
+    .await?;
+    for table in ["story_lines", "text_places"] {
+        sqlx::query(&format!(
+            "UPDATE translators.{table} t SET place_key = t.place_key || '#' || x.n
+             FROM (SELECT ctid, ROW_NUMBER() OVER (PARTITION BY place_key ORDER BY ctid) AS n
+                   FROM translators.{table} WHERE server = $1) x
+             WHERE t.ctid = x.ctid AND x.n > 1"
+        ))
+        .bind(server)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }

@@ -1,11 +1,6 @@
-//! The rules of line editing, each in one place: a line's status, a proposal's state, which lines can be edited
-//! and when an edit needs a confirmation.
+//! The rules of line editing, each in one place: a line's status, a proposal's state and which lines can be edited.
 
 use crate::translators::import::normalize::plain;
-
-/// More places than this: a proposal for every place is confirmed separately,
-/// with the list (a proposal for one place never is).
-pub const CONFIRM_PLACES: i32 = 1;
 
 /// The longest quoted fragment of a comment, in characters.
 pub const MAX_QUOTE: usize = 500;

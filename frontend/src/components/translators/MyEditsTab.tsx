@@ -35,7 +35,7 @@ import type { EditBatch } from "#/types/generated/EditBatch";
 import type { EditRow } from "#/types/generated/EditRow";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
 import { ExportDialog } from "./ExportDialog";
-import { CONFIRM_PLACES, cleanText, diffLabels, exportsForGame, isLead, marksReleases, PlacesDialog, RejectDialog, SaveDialog, TagsWarning, useDecide, useEditMutation, useEditorTools } from "./LineEdits";
+import { cleanText, diffLabels, exportsForGame, isLead, marksReleases, PlacesDialog, RejectDialog, TagsWarning, useDecide, useEditMutation, useEditorTools } from "./LineEdits";
 import { StoryText } from "./StoryText";
 import { useStoryNames } from "./storyNames";
 import { TextDiff } from "./TextDiff";
@@ -46,6 +46,10 @@ import { ViewItem } from "./ViewMenu";
 import { plainText, TEXT_PLACE } from "./where";
 
 type T = TypedT<typeof messages>;
+
+/** A batch's title by its kind: a word replaced, the glossary's form put in, one proposal at every
+ * place of an English («Тот же английский…»), a proposal for every place moved to its places (пункт 27). */
+const BATCH_TITLE: Record<string, "batch.word" | "batch.glossary" | "batch.same" | "batch.all"> = { word: "batch.word", glossary: "batch.glossary", same: "batch.same", all: "batch.all" };
 
 const PROSE = "whitespace-normal py-1.5 align-top leading-snug";
 
@@ -227,17 +231,14 @@ function Versions({ id, ruGame, nickname, t }: { id: number; ruGame: string | nu
 function Rewrite({ row, nickname, onClose, t }: { row: EditRow; nickname: string; onClose: () => void; t: T }): React.ReactElement {
     const id = useId();
     const [text, setText] = useState(row.proposal.text);
-    const [asking, setAsking] = useState(false);
     const tools = useEditorTools(row.en, t);
-    const save = useEditMutation((confirmMany: boolean) => rewriteProposalFn({ data: { id: row.proposal.id, text, confirmMany } }), t("edit.failedSave"));
+    const save = useEditMutation(() => rewriteProposalFn({ data: { id: row.proposal.id, text } }), t("edit.failedSave"));
     const clean = cleanText(text);
     const sameAsGame = row.ruGame !== null && clean === cleanText(row.ruGame);
     const canSave = clean.length > 0 && !sameAsGame && clean !== row.proposal.text && !save.isPending;
-    const several = !row.proposal.context && row.places > CONFIRM_PLACES;
     const submit = () => {
         if (!canSave) return;
-        if (several) setAsking(true);
-        else save.mutate(false, { onSuccess: onClose });
+        save.mutate(undefined, { onSuccess: onClose });
     };
     return (
         <div className="flex flex-col gap-1.5">
@@ -248,7 +249,6 @@ function Rewrite({ row, nickname, onClose, t }: { row: EditRow; nickname: string
             <TagsWarning en={row.en} text={text} words={tools.words} t={t} />
             <span className="text-subtle-foreground text-xs">{t("save.proposalOnly")}</span>
             {sameAsGame ? <span className="text-subtle-foreground text-xs">{t("editor.sameAsGame")}</span> : null}
-            {several ? <span className="text-warning-foreground text-xs">{t("places.note", { count: row.places - 1 })}</span> : null}
             <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={submit} disabled={!canSave}>
                     {save.isPending ? <Spinner /> : null}
@@ -259,7 +259,6 @@ function Rewrite({ row, nickname, onClose, t }: { row: EditRow; nickname: string
                 </Button>
                 <span className="text-subtle-foreground text-xs">{t("editor.keys")}</span>
             </div>
-            {asking ? <SaveDialog open={asking} onOpenChange={setAsking} place={row.proposal.place} places={row.places} allowContext={false} pending={save.isPending} onSave={() => save.mutate(true, { onSuccess: onClose })} nickname={nickname} text={text} t={t} /> : null}
         </div>
     );
 }
@@ -449,7 +448,7 @@ function BatchRow({ batch, rows, lead, open, onToggle, ticked, onTick, t }: { ba
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <Button variant="ghost" size="sm" className="h-auto px-1 py-0.5 font-medium" aria-expanded={open} onClick={onToggle}>
                         {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-                        {t(batch.kind === "glossary" ? "batch.glossary" : "batch.word", { from: batch.from, to: batch.to })}
+                        {t(BATCH_TITLE[batch.kind] ?? "batch.word", { from: batch.from, to: batch.to })}
                     </Button>
                     <span className="text-muted-foreground text-xs">{t("batch.count", { entries: rows.length, places: f.number(places) })}</span>
                     <span className="flex flex-wrap gap-1">

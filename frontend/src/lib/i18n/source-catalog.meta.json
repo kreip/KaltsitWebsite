@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-03T19:32:13.354Z",
+    "generatedAt": "2026-12-03T20:35:10.608Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -55591,6 +55591,16 @@
             "placeholders": []
         },
         {
+            "key": "translators.batch.all",
+            "namespace": "translators",
+            "source_text": "Moved to its places: “{to}” (was one proposal for every place of “{from}”)",
+            "description": "Edits list: one row for a proposal for every place of an English, moved to one proposal per place.",
+            "placeholders": [
+                "from",
+                "to"
+            ]
+        },
+        {
             "key": "translators.batch.approve",
             "namespace": "translators",
             "source_text": "Approve all ({count})",
@@ -55626,6 +55636,16 @@
             "description": "Edits list, a replacement's row: rejects every waiting proposal of it.",
             "placeholders": [
                 "count"
+            ]
+        },
+        {
+            "key": "translators.batch.same",
+            "namespace": "translators",
+            "source_text": "The same text at several places of “{from}”: “{to}”",
+            "description": "Edits list: one row for the proposals written at once at the places of one English («replace it there too»).",
+            "placeholders": [
+                "from",
+                "to"
             ]
         },
         {
@@ -55907,20 +55927,6 @@
             "namespace": "translators",
             "source_text": "Longer than in the game: may not fit the dialogue box.",
             "description": "Tooltip of the length mark.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.checks.mixedGender",
-            "namespace": "translators",
-            "source_text": "one line for operators of different genders",
-            "description": "Short mark (to look at, not an error) instead of «check the gender»: one English line is said by women and men, and the Russian has a gender.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.checks.mixedGenderHint",
-            "namespace": "translators",
-            "source_text": "A woman and a man both say this line, and the game has one translation for it. Each needs a separate translation.",
-            "description": "Tooltip of «one line for operators of different genders».",
             "placeholders": []
         },
         {
@@ -56322,13 +56328,6 @@
             "placeholders": []
         },
         {
-            "key": "translators.editor.contextOnly",
-            "namespace": "translators",
-            "source_text": "This proposal is for this place only.",
-            "description": "Under the editor of a one-place proposal.",
-            "placeholders": []
-        },
-        {
             "key": "translators.editor.glossary",
             "namespace": "translators",
             "source_text": "Glossary: {terms} — this form is not in the text.",
@@ -56389,27 +56388,6 @@
             "placeholders": [
                 "name"
             ]
-        },
-        {
-            "key": "translators.editor.mixedGender",
-            "namespace": "translators",
-            "source_text": "Operators of different genders say this line: each needs a separate translation. Save, then pick «A separate translation is needed»; it goes to Kolooo in only_here.tsv.",
-            "description": "Under the proposal box of a line outside the story that operators of both genders say; names the save dialog’s option (save.onlyHere).",
-            "placeholders": []
-        },
-        {
-            "key": "translators.editor.mixedGenderStory",
-            "namespace": "translators",
-            "source_text": "Operators of different genders say this line: each needs a separate translation. For this story line pick «Only for this place» when saving; for an operator’s voice line open it in the operator’s archives and pick «A separate translation is needed»; it goes to Kolooo in only_here.tsv.",
-            "description": "Under the proposal box of a story line that operators of both genders say; names the save dialog’s options (save.here, save.onlyHere).",
-            "placeholders": []
-        },
-        {
-            "key": "translators.editor.onlyHere",
-            "namespace": "translators",
-            "source_text": "This proposal asks for a separate translation at this one place; the pack's maintainer decides.",
-            "description": "Line under the editor while a one-place proposal outside the story is edited.",
-            "placeholders": []
         },
         {
             "key": "translators.editor.removeToken",
@@ -57788,26 +57766,10 @@
             "placeholders": []
         },
         {
-            "key": "translators.mixed.list",
-            "namespace": "translators",
-            "source_text": "Operators who say this line",
-            "description": "Accessible name of the list of the operators who say one line.",
-            "placeholders": []
-        },
-        {
             "key": "translators.mixed.others",
             "namespace": "translators",
             "source_text": "and {count} more",
             "description": "Search, under the speaker’s name of a line said by several operators: how many others.",
-            "placeholders": [
-                "count"
-            ]
-        },
-        {
-            "key": "translators.mixed.title",
-            "namespace": "translators",
-            "source_text": "Who says this line: {count}. Each needs a separate translation:",
-            "description": "In an opened row of a line said by operators of both genders: the heading of the list of them.",
             "placeholders": [
                 "count"
             ]
@@ -58241,13 +58203,6 @@
             "namespace": "translators",
             "source_text": "a proposal longer than in the game",
             "description": "Error: a proposal noticeably longer than the game's text.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.problem.mixedGender",
-            "namespace": "translators",
-            "source_text": "one line for operators of different genders",
-            "description": "Status filter item: a gendered translation of a line operators of both genders say.",
             "placeholders": []
         },
         {
@@ -58739,59 +58694,6 @@
             "placeholders": []
         },
         {
-            "key": "translators.save.all",
-            "namespace": "translators",
-            "source_text": "For all {count} places",
-            "description": "Option of the save dialog: one translation of this English everywhere.",
-            "placeholders": [
-                "count"
-            ]
-        },
-        {
-            "key": "translators.save.allHint",
-            "namespace": "translators",
-            "source_text": "The game has one translation for this text in every place.",
-            "description": "Hint under the all-places option.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.save.here",
-            "namespace": "translators",
-            "source_text": "Only for this place",
-            "description": "Option of the save dialog: a translation tied to this place.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.save.hereHint",
-            "namespace": "translators",
-            "source_text": "A translation for this line only.",
-            "description": "Hint under the this-place-only option.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.save.hereShort",
-            "namespace": "translators",
-            "source_text": "This text stands in {count} places — the translation changes everywhere.",
-            "description": "In the save dialog instead of the one-place choice, for a line that allows no one-place proposal (not a story line).",
-            "placeholders": [
-                "count"
-            ]
-        },
-        {
-            "key": "translators.save.onlyHere",
-            "namespace": "translators",
-            "source_text": "A separate translation is needed",
-            "description": "Option of the save dialog outside the story: ask for a translation of this one place (its explanation is on hover).",
-            "placeholders": []
-        },
-        {
-            "key": "translators.save.onlyHereHint",
-            "namespace": "translators",
-            "source_text": "The game shows one translation for this English everywhere. A separate one here is a request to the pack's maintainer: it does not go to the dictionaries, only to only_here.tsv of the export.",
-            "description": "Line under the 'separate translation is needed here' option of the save dialog.",
-            "placeholders": []
-        },
-        {
             "key": "translators.save.proposalOnly",
             "namespace": "translators",
             "source_text": "This is a proposal: it reaches the game only once a translator approves it.",
@@ -58799,42 +58701,10 @@
             "placeholders": []
         },
         {
-            "key": "translators.save.saveAll",
-            "namespace": "translators",
-            "source_text": "Save for {count} places",
-            "description": "Button saving a proposal for all places.",
-            "placeholders": [
-                "count"
-            ]
-        },
-        {
-            "key": "translators.save.saveHere",
-            "namespace": "translators",
-            "source_text": "Save for this place",
-            "description": "Button saving a proposal for this place only.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.save.scope",
-            "namespace": "translators",
-            "source_text": "Where the proposal applies",
-            "description": "Accessible name of the choice between all places and this place only.",
-            "placeholders": []
-        },
-        {
             "key": "translators.save.title",
             "namespace": "translators",
             "source_text": "This line stands in {count} places",
             "description": "Heading of the dialog when saving a proposal for a line whose English appears in several places.",
-            "placeholders": [
-                "count"
-            ]
-        },
-        {
-            "key": "translators.save.understand",
-            "namespace": "translators",
-            "source_text": "I understand that I change the translation in all {count} places",
-            "description": "Checkbox the member must tick before saving for all places.",
             "placeholders": [
                 "count"
             ]
@@ -59404,6 +59274,70 @@
             "source_text": "Volume",
             "description": "Stage command in words.",
             "placeholders": []
+        },
+        {
+            "key": "translators.spread.apply",
+            "namespace": "translators",
+            "source_text": "Replace in {count, plural, one {# place} other {# places}}",
+            "description": "Button writing the proposal at the ticked places.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.spread.approved",
+            "namespace": "translators",
+            "source_text": "approved: {text}",
+            "description": "Under the game's text of a place in the dialog «replace it there too»: what is approved there.",
+            "placeholders": [
+                "text"
+            ]
+        },
+        {
+            "key": "translators.spread.done",
+            "namespace": "translators",
+            "source_text": "Proposed in {count, plural, one {# more place} other {# more places}}",
+            "description": "Toast after the proposal was written at other places.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
+            "key": "translators.spread.failed",
+            "namespace": "translators",
+            "source_text": "Could not write the proposals",
+            "description": "Error toast of the dialog «replace it there too».",
+            "placeholders": []
+        },
+        {
+            "key": "translators.spread.hint",
+            "namespace": "translators",
+            "source_text": "Each place gets its own proposal; in Edits they are one edit. A place approved already starts unticked.",
+            "description": "Under the heading of the dialog «replace it there too».",
+            "placeholders": []
+        },
+        {
+            "key": "translators.spread.onlyHere",
+            "namespace": "translators",
+            "source_text": "Only here",
+            "description": "Button closing the dialog «replace it there too» without proposing anywhere else.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.spread.tick",
+            "namespace": "translators",
+            "source_text": "Replace here too",
+            "description": "Accessible name of the tick box at one place in the dialog «replace it there too».",
+            "placeholders": []
+        },
+        {
+            "key": "translators.spread.title",
+            "namespace": "translators",
+            "source_text": "The same English is in {count, plural, one {# more place} other {# more places}}: replace it there too?",
+            "description": "Heading of the dialog after saving a proposal whose English stands in other places too.",
+            "placeholders": [
+                "count"
+            ]
         },
         {
             "key": "translators.state.approved",

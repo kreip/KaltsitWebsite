@@ -464,6 +464,38 @@ export const messages = {
         text: "Ctrl+Enter saves, Esc cancels",
         description: "Keyboard hint under the editor.",
     },
+    "spread.title": {
+        text: "The same English is in {count, plural, one {# more place} other {# more places}}: replace it there too?",
+        description: "Heading of the dialog after saving a proposal whose English stands in other places too.",
+    },
+    "spread.hint": {
+        text: "Each place gets its own proposal; in Edits they are one edit. A place approved already starts unticked.",
+        description: "Under the heading of the dialog «replace it there too».",
+    },
+    "spread.tick": {
+        text: "Replace here too",
+        description: "Accessible name of the tick box at one place in the dialog «replace it there too».",
+    },
+    "spread.approved": {
+        text: "approved: {text}",
+        description: "Under the game's text of a place in the dialog «replace it there too»: what is approved there.",
+    },
+    "spread.onlyHere": {
+        text: "Only here",
+        description: "Button closing the dialog «replace it there too» without proposing anywhere else.",
+    },
+    "spread.apply": {
+        text: "Replace in {count, plural, one {# place} other {# places}}",
+        description: "Button writing the proposal at the ticked places.",
+    },
+    "spread.done": {
+        text: "Proposed in {count, plural, one {# more place} other {# more places}}",
+        description: "Toast after the proposal was written at other places.",
+    },
+    "spread.failed": {
+        text: "Could not write the proposals",
+        description: "Error toast of the dialog «replace it there too».",
+    },
     "places.note": {
         text: "This line also stands in {count, plural, one {# other place} other {# other places}}: the edit applies to all.",
         description: "Warning under the editor when the same dictionary entry appears elsewhere in the story.",
@@ -688,45 +720,9 @@ export const messages = {
         text: "This is a proposal: it reaches the game only once a translator approves it.",
         description: "Shown under the editor and in the save dialog.",
     },
-    "save.scope": {
-        text: "Where the proposal applies",
-        description: "Accessible name of the choice between all places and this place only.",
-    },
-    "save.all": {
-        text: "For all {count} places",
-        description: "Option of the save dialog: one translation of this English everywhere.",
-    },
-    "save.allHint": {
-        text: "The game has one translation for this text in every place.",
-        description: "Hint under the all-places option.",
-    },
-    "save.here": {
-        text: "Only for this place",
-        description: "Option of the save dialog: a translation tied to this place.",
-    },
-    "save.hereHint": {
-        text: "A translation for this line only.",
-        description: "Hint under the this-place-only option.",
-    },
-    "save.understand": {
-        text: "I understand that I change the translation in all {count} places",
-        description: "Checkbox the member must tick before saving for all places.",
-    },
-    "save.saveAll": {
-        text: "Save for {count} places",
-        description: "Button saving a proposal for all places.",
-    },
-    "save.saveHere": {
-        text: "Save for this place",
-        description: "Button saving a proposal for this place only.",
-    },
     "editor.insertNickname": {
         text: "Insert the nickname",
         description: "Button under the editor: inserts the {@nickname} chip at the cursor.",
-    },
-    "editor.contextOnly": {
-        text: "This proposal is for this place only.",
-        description: "Under the editor of a one-place proposal.",
     },
     "translatorNotes.title": {
         text: "Translator's comments to the chapter ({count})",
@@ -999,22 +995,6 @@ export const messages = {
     "checks.genderCnHint": {
         text: "{want, select, f {The Chinese says 她 (she), the text only «он», «его»…} other {The Chinese says 他 (he), the text only «она», «её»…}} It may be wrong: check.",
         description: "Tooltip of «check the gender» by the Chinese pronoun; want is f or m.",
-    },
-    "checks.mixedGender": {
-        text: "one line for operators of different genders",
-        description: "Short mark (to look at, not an error) instead of «check the gender»: one English line is said by women and men, and the Russian has a gender.",
-    },
-    "checks.mixedGenderHint": {
-        text: "A woman and a man both say this line, and the game has one translation for it. Each needs a separate translation.",
-        description: "Tooltip of «one line for operators of different genders».",
-    },
-    "mixed.title": {
-        text: "Who says this line: {count}. Each needs a separate translation:",
-        description: "In an opened row of a line said by operators of both genders: the heading of the list of them.",
-    },
-    "mixed.list": {
-        text: "Operators who say this line",
-        description: "Accessible name of the list of the operators who say one line.",
     },
     "mixed.others": {
         text: "and {count} more",
@@ -1295,10 +1275,6 @@ export const messages = {
     "export.archive": {
         text: "Download the archive {name}",
         description: "Button downloading the whole export as a ZIP; name is the archive's file name.",
-    },
-    "save.hereShort": {
-        text: "This text stands in {count} places — the translation changes everywhere.",
-        description: "In the save dialog instead of the one-place choice, for a line that allows no one-place proposal (not a story line).",
     },
     "toggle.diff": {
         text: "Compare",
@@ -2176,18 +2152,6 @@ export const messages = {
         text: "only here — needs the pack maintainer's decision",
         description: "Prominent badge on a proposal made for one place of the game data outside the story: the game shows one translation for an English text everywhere, so only the pack's maintainer can make this place differ.",
     },
-    "save.onlyHere": {
-        text: "A separate translation is needed",
-        description: "Option of the save dialog outside the story: ask for a translation of this one place (its explanation is on hover).",
-    },
-    "save.onlyHereHint": {
-        text: "The game shows one translation for this English everywhere. A separate one here is a request to the pack's maintainer: it does not go to the dictionaries, only to only_here.tsv of the export.",
-        description: "Line under the 'separate translation is needed here' option of the save dialog.",
-    },
-    "editor.onlyHere": {
-        text: "This proposal asks for a separate translation at this one place; the pack's maintainer decides.",
-        description: "Line under the editor while a one-place proposal outside the story is edited.",
-    },
     "export.onlyHere": {
         text: "Separate translation asked for one place outside the story (only_here.tsv): {count}",
         description: "Line of the export's summary: rows of only_here.tsv, for the pack's maintainer to decide.",
@@ -2679,10 +2643,6 @@ export const messages = {
         text: "check the gender",
         description: "Status filter item (a mark to look at, not in «every error»): «я сделал» from a woman, «я рада» from a man, or the Chinese 她 / 他 against the Russian «он» / «она».",
     },
-    "problem.mixedGender": {
-        text: "one line for operators of different genders",
-        description: "Status filter item: a gendered translation of a line operators of both genders say.",
-    },
     "problem.addressCn": {
         text: "«ты» / «вы» by the Chinese",
         description: "Status filter item (a mark to look at, not in «every error»): the Chinese 您 (polite) where the Russian says ты.",
@@ -2859,17 +2819,17 @@ export const messages = {
         text: "Glossary: {terms} — this form is not in the text.",
         description: "Warning under the proposal box: glossary terms of the English whose Russian form the text lacks.",
     },
-    "editor.mixedGender": {
-        text: "Operators of different genders say this line: each needs a separate translation. Save, then pick «A separate translation is needed»; it goes to Kolooo in only_here.tsv.",
-        description: "Under the proposal box of a line outside the story that operators of both genders say; names the save dialog’s option (save.onlyHere).",
-    },
-    "editor.mixedGenderStory": {
-        text: "Operators of different genders say this line: each needs a separate translation. For this story line pick «Only for this place» when saving; for an operator’s voice line open it in the operator’s archives and pick «A separate translation is needed»; it goes to Kolooo in only_here.tsv.",
-        description: "Under the proposal box of a story line that operators of both genders say; names the save dialog’s options (save.here, save.onlyHere).",
-    },
     "diff.tags": {
         text: "tags changed",
         description: "Compare: the texts differ only in their tags (italics, colours), which the comparison does not spell out.",
+    },
+    "batch.same": {
+        text: "The same text at several places of “{from}”: “{to}”",
+        description: "Edits list: one row for the proposals written at once at the places of one English («replace it there too»).",
+    },
+    "batch.all": {
+        text: "Moved to its places: “{to}” (was one proposal for every place of “{from}”)",
+        description: "Edits list: one row for a proposal for every place of an English, moved to one proposal per place.",
     },
     "batch.word": {
         text: "Replacement “{from}” → “{to}”",

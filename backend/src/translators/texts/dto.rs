@@ -24,7 +24,7 @@ pub struct TextQuery {
     /// holds it), or a problem of a text not approved: `problems` (any),
     /// `glossary`, `brokenTag`, `noHighlight`, `newlines`, `longer` (a
     /// proposal noticeably longer than the game's text), or a mark to look at:
-    /// `gender`, `mixedGender` (a gendered line operators of both genders say), `addressCn`.
+    /// `gender`, `addressCn`.
     #[serde(default)]
     pub status: Option<String>,
     #[serde(default)]
@@ -97,6 +97,14 @@ pub struct TextHit {
     #[serde(skip)]
     #[ts(skip)]
     pub tm_key: Option<String>,
+    /// Its first game data place: the key an edit of the found text is made for, and the
+    /// textmap's translation there (when the textmap has the place).
+    #[serde(skip)]
+    #[ts(skip)]
+    pub place_key: Option<String>,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub ru_here: Option<Option<String>>,
 }
 
 /// A page of the search.

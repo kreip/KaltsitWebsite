@@ -20,7 +20,6 @@ import type { EditCreated } from "#/types/generated/EditCreated";
 import type { EditPlace } from "#/types/generated/EditPlace";
 import type { EditRows } from "#/types/generated/EditRows";
 import type { ExportResult } from "#/types/generated/ExportResult";
-import type { GameHere } from "#/types/generated/GameHere";
 import type { GameObject } from "#/types/generated/GameObject";
 import type { GameTag } from "#/types/generated/GameTag";
 import type { Glossary } from "#/types/generated/Glossary";
@@ -42,6 +41,7 @@ import type { ProposalVersion } from "#/types/generated/ProposalVersion";
 import type { Release } from "#/types/generated/Release";
 import type { SearchLines } from "#/types/generated/SearchLines";
 import type { SiteTextsLoaded } from "#/types/generated/SiteTextsLoaded";
+import type { SpreadDone } from "#/types/generated/SpreadDone";
 import type { StoryProgress } from "#/types/generated/StoryProgress";
 import type { TagWord } from "#/types/generated/TagWord";
 import type { TestEdits } from "#/types/generated/TestEdits";
@@ -135,12 +135,20 @@ async function send(path: string, method: string, body?: unknown): Promise<Respo
 
 export type ProposalSource = "own" | "sova" | "artem" | "ai" | "old";
 
-/** Write my proposal for the line's entry (for every place, or for this place only with `context` — outside the story `here` names the place of the game data), or rewrite the one I have; `confirmMany` once the list of places was confirmed. */
+/** Write my proposal for the place (one proposal = one place), or rewrite the one I have there. */
 export const createProposalFn = createServerFn({ method: "POST" })
-    .inputValidator((d: { place: EditPlace; text: string; source: ProposalSource; context: boolean; here: GameHere | null; confirmMany: boolean }) => d)
+    .inputValidator((d: { place: EditPlace; text: string; source: ProposalSource }) => d)
     .handler(async ({ data }): Promise<EditCreated> => {
-        const res = await send("/translators/proposals", "POST", { ...data.place, text: data.text, source: data.source, context: data.context, here: data.context ? data.here : null, confirmMany: data.confirmMany });
+        const res = await send("/translators/proposals", "POST", { ...data.place, text: data.text, source: data.source });
         return (await res.json()) as EditCreated;
+    });
+
+/** «Тот же английский ещё в N местах»: my proposal at the place, written at the places of `keys` too (one edit in the Edits list). */
+export const spreadProposalFn = createServerFn({ method: "POST" })
+    .inputValidator((d: { place: EditPlace; keys: string[] }) => d)
+    .handler(async ({ data }): Promise<SpreadDone> => {
+        const res = await send("/translators/proposals/spread", "POST", { ...data.place, keys: data.keys });
+        return (await res.json()) as SpreadDone;
     });
 
 /** "Apply to the levels": my proposal for a skill's description template, with each level's numbers put in, as my proposals for the level entries. */
@@ -152,9 +160,9 @@ export const applyLevelsFn = createServerFn({ method: "POST" })
     });
 
 export const rewriteProposalFn = createServerFn({ method: "POST" })
-    .inputValidator((d: { id: number; text: string; confirmMany: boolean }) => d)
+    .inputValidator((d: { id: number; text: string }) => d)
     .handler(async ({ data }): Promise<null> => {
-        await send(`/translators/proposals/${data.id}`, "PUT", { text: data.text, confirmMany: data.confirmMany });
+        await send(`/translators/proposals/${data.id}`, "PUT", { text: data.text });
         return null;
     });
 

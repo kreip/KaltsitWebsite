@@ -39,7 +39,7 @@ export function Marks({ check, recommended, skipGlossary = false, t }: IMarksPro
     const f = useFormatters();
     const glossary = skipGlossary ? [] : check.glossary;
     const broken = check.brokenTag || check.placeholders.length > 0;
-    const any = recommended || glossary.length > 0 || broken || check.noNickname || check.newlines || check.longer !== null || check.address || check.gender || check.mixedGender || check.addressCn;
+    const any = recommended || glossary.length > 0 || broken || check.noNickname || check.newlines || check.longer !== null || check.address || check.gender || check.addressCn;
     if (!any) return null;
     return (
         <span className="ms-1.5 inline-flex flex-wrap items-center gap-x-1.5 align-baseline text-xs">
@@ -70,7 +70,6 @@ export function Marks({ check, recommended, skipGlossary = false, t }: IMarksPro
             {check.longer !== null ? <Warn title={t("checks.longerHint")}>{t("checks.longer", { share: f.percent(check.longer) })}</Warn> : null}
             {check.address ? <Warn title={t("checks.addressHint", { form: check.address })}>{t("checks.address", { form: check.address === "ты" ? "вы" : "ты" })}</Warn> : null}
             {check.gender ? <Warn title={check.gender.by === "speaker" ? t("checks.genderSpeakerHint", { want: check.gender.want }) : t("checks.genderCnHint", { want: check.gender.want })}>{t("checks.gender")}</Warn> : null}
-            {check.mixedGender ? <Warn title={t("checks.mixedGenderHint")}>{t("checks.mixedGender")}</Warn> : null}
             {check.addressCn ? <Warn title={t("checks.addressCnHint", { polite: check.addressCn === "вы" ? "yes" : "no" })}>{t("checks.addressCn", { form: check.addressCn })}</Warn> : null}
         </span>
     );

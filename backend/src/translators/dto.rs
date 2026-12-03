@@ -78,12 +78,6 @@ pub struct TranslatorLine {
     pub cn: Option<String>,
     /// The speaker's gender, `f` or `m`, when the speaker is an operator (an operator's voice line: the operator's).
     pub speaker_gender: Option<String>,
-    /// Operators of both genders say the entry (one English, one translation in the game): a gendered
-    /// translation of it needs a separate one for each.
-    pub mixed_gender: bool,
-    /// Of such an entry with a gendered Russian: every operator who says it, with a place of it at each
-    /// (the voice line, else the first story line); empty otherwise.
-    pub mixed_speakers: Vec<LineSpeaker>,
     /// A text outside the story that is an operator's (a card's, the archives'): that operator.
     pub owner: Option<LineSpeaker>,
     /// Sova's translation: signed-in translators only.
@@ -94,13 +88,17 @@ pub struct TranslatorLine {
     pub ai: Option<String>,
     /// Glossary terms found in the English, in order.
     pub terms: Vec<LineTerm>,
-    /// The dictionary entry an edit of this line changes (its English).
+    /// The key of this place an edit is made for (one proposal = one place): the textmap's key,
+    /// else the site's own (`line:…`, `cn:…`, `at:…`).
     pub edit_key: String,
+    /// The English entry (the dictionaries' key) the place shows: places with the same one are
+    /// offered the same text («Тот же английский ещё в N местах»).
+    pub text_key: String,
     /// False for a line with nothing to translate (only punctuation).
     pub editable: bool,
-    /// A proposal for this place only is offered (every story line).
+    /// No longer offered (every proposal is for its place); kept for the page's older builds.
     pub context_allowed: bool,
-    /// Story lines holding the same entry, this one included.
+    /// Places holding the same English (story lines and fields of the game data), this one included.
     pub places: i32,
     /// `unchecked`, `proposed`, `approved` or `outdated`.
     pub status: String,

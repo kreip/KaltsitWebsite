@@ -7,8 +7,8 @@
 //! `newlines` (line breaks not as in the English); and two marks to look at,
 //! not errors (`forms.rs`): `gender` («я сделал» from a woman, 她 where the
 //! Russian says «он»), `addressCn` (the polite 您 where the Russian says «ты»), by the text's first place with the Chinese (and its speakers,
-//! `speakers.rs`); instead of `gender`, `mixedGender` for a gendered text that
-//! operators of both genders say (one English, one translation).
+//! `speakers.rs`; a text operators of both genders say has no `gender` here: each
+//! place is translated on its own and checked by its own speaker on the page).
 //! Redone after every import and glossary download.
 
 use std::collections::HashMap;
@@ -30,12 +30,11 @@ pub const PROBLEMS: &[&str] = &[
     "noHighlight",
     "newlines",
     "gender",
-    "mixedGender",
     "addressCn",
 ];
 
 /// The problems that are no errors: not in «every error», only their own items.
-pub const NOT_ERRORS: &[&str] = &["noHighlight", "gender", "mixedGender", "addressCn"];
+pub const NOT_ERRORS: &[&str] = &["noHighlight", "gender", "addressCn"];
 
 /// The markup scanner of `markup.ts`: 1 game opener · 2 universal closer ·
 /// 3 paragraph · 4 inline opener · 5 inline closer · 6 colour / size opener ·
@@ -412,14 +411,13 @@ fn breaks(s: &str) -> usize {
     s.replace("\\n", "\n").trim().matches('\n').count()
 }
 
-/// The marks by the Chinese `cn` and who says the text: `gender` or, instead of it,
-/// `mixedGender`; `addressCn`.
+/// The marks by the Chinese `cn` and who says the text: `gender` (never for a text both
+/// genders say: its places are checked one by one); `addressCn`.
 pub fn form_marks(ru: &str, cn: Option<&str>, said: Said) -> Vec<&'static str> {
     let mut out = Vec::new();
-    if super::forms::mixed_mismatch(ru, said.mixed()) {
-        out.push("mixedGender");
-    } else if super::forms::speaker_mismatch(ru, said.gender()).is_some()
-        || super::forms::pronoun_mismatch(ru, cn).is_some()
+    if !said.mixed()
+        && (super::forms::speaker_mismatch(ru, said.gender()).is_some()
+            || super::forms::pronoun_mismatch(ru, cn).is_some())
     {
         out.push("gender");
     }
@@ -582,7 +580,7 @@ mod tests {
             unknown: false,
             voiced: true,
         };
-        assert_eq!(form_marks("Я готова.", None, said), vec!["mixedGender"]);
+        assert!(form_marks("Я готова.", None, said).is_empty());
         assert!(form_marks("Всё готово.", None, said).is_empty());
         let woman = Said { man: false, ..said };
         assert_eq!(form_marks("Я готов.", None, woman), vec!["gender"]);

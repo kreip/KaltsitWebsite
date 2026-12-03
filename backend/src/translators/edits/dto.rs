@@ -282,18 +282,31 @@ pub struct ProposalInput {
     #[serde(flatten)]
     pub place: EditPlace,
     pub text: String,
-    /// `own`, `sova` or `ai`.
+    /// `own`, `sova`, `artem`, `ai` or `old`.
     pub source: String,
-    /// For this place only (a context translation), not for every place of the entry.
-    #[serde(default)]
-    pub context: bool,
-    /// With `context`, for a text outside the story: the place of the game
-    /// data a separate translation is asked for.
-    #[serde(default)]
-    pub here: Option<GameHere>,
-    /// Required for a proposal for every place when the entry stands in more than one.
-    #[serde(default)]
-    pub confirm_many: bool,
+}
+
+/// The caller's proposal at a place, put at other places showing the same English.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpreadInput {
+    /// The place of the caller's proposal.
+    #[serde(flatten)]
+    pub place: EditPlace,
+    /// The places' keys (`KeyPlace.key`) to put it at.
+    pub keys: Vec<String>,
+}
+
+/// What the spread wrote.
+#[derive(Debug, Serialize, TS, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SpreadDone {
+    /// Places a proposal was written (or rewritten) at.
+    pub created: i32,
+    /// Places left as they were: another English there now, nothing to
+    /// translate, or the game already shows the text.
+    pub skipped: i32,
 }
 
 /// Rewrite one's own proposal.
@@ -301,8 +314,6 @@ pub struct ProposalInput {
 #[serde(rename_all = "camelCase")]
 pub struct ProposalRewrite {
     pub text: String,
-    #[serde(default)]
-    pub confirm_many: bool,
 }
 
 /// Agree with a variant of the entry at a place, or take it back.
@@ -375,6 +386,10 @@ pub struct KeyPlace {
     pub cn: Option<String>,
     /// What tells a game data place from others at its field (`TextAt.note`; a textmap place: the rest of its key).
     pub note: Option<String>,
+    /// The place's key: its edits are keyed by it.
+    pub key: String,
+    /// The text approved at the place, if any.
+    pub approved: Option<String>,
 }
 
 /// Every place of the entry at a place.
@@ -382,7 +397,9 @@ pub struct KeyPlace {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct KeyPlaces {
+    /// The asking place's key.
     pub edit_key: String,
+    /// Places showing the same English, the asking one included.
     pub total: i32,
     /// Up to 500: the story's in story order, then the game data's.
     pub places: Vec<KeyPlace>,

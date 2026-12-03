@@ -215,61 +215,192 @@ pub fn for_plugin(role: Option<&str>) -> bool {
     role.is_some_and(|r| !r.is_empty() && !r.starts_with("ambiguous"))
 }
 
-/// The entries of a mode, by key.
-pub async fn rows(pool: &PgPool, review: bool) -> Result<Vec<Row>, sqlx::Error> {
-    // The pack's Russian and the plugin's role: from a story line, else from the list of every text.
-    // The export still writes the pack's dictionaries: where the textmap gave the game's Russian, the
-    // dictionaries hold the old pack's (`ru_old`) — the text an approval is compared with.
-    let first_line = "LEFT JOIN LATERAL (
-             SELECT y.ru_game, y.plugin_role FROM (
-                 (SELECT CASE WHEN s.tm_key IS NULL THEN s.ru_game ELSE s.ru_old END AS ru_game, s.plugin_role, 0 AS o FROM translators.story_lines s
-                  WHERE s.server = $1 AND s.edit_key = x.edit_key LIMIT 1)
-                 UNION ALL
-                 (SELECT CASE WHEN t.tm_entries = 0 THEN t.ru ELSE t.ru_old END, t.plugin_role, 1 FROM translators.texts t
-                  WHERE t.server = $1 AND t.edit_key = x.edit_key)
-             ) y ORDER BY y.o LIMIT 1) k ON TRUE";
-    if review {
-        sqlx::query_as(&format!(
-            "SELECT x.edit_key, x.text, k.ru_game, k.plugin_role, x.alternatives,
-                    COALESCE(NULLIF(u.nickname, ''), u.uid) AS by FROM (
-                 SELECT DISTINCT ON (p.edit_key) p.edit_key, p.text, p.author_id,
-                        COUNT(*) OVER (PARTITION BY p.edit_key) AS alternatives
-                 FROM translators.proposals p
-                 WHERE p.deleted_at IS NULL AND p.rejected_at IS NULL AND NOT p.context AND p.outdated_at IS NULL
-                   AND p.edit_key NOT LIKE 'cn:%'
-                   AND NOT EXISTS (SELECT 1 FROM translators.approvals a
-                                   WHERE a.edit_key = p.edit_key AND a.outdated_at IS NULL)
-                 ORDER BY p.edit_key,
-                          (SELECT COUNT(*) FROM translators.agreements g WHERE g.proposal_id = p.id) DESC,
-                          p.created_at) x
-             JOIN users u ON u.id = x.author_id
-             {first_line}
-             ORDER BY x.edit_key"
-        ))
-        .bind(SERVER)
-        .fetch_all(pool)
-        .await
-    } else {
-        sqlx::query_as(&format!(
-            "SELECT x.edit_key, x.text, k.ru_game, k.plugin_role, 1::bigint AS alternatives,
-                    COALESCE(NULLIF(u.nickname, ''), u.uid) AS by
-             FROM translators.approvals x
-             JOIN users u ON u.id = x.approved_by
-             {first_line}
-             WHERE x.outdated_at IS NULL AND x.variant <> 'game'
-               -- A story only the CN client has waits for its English (`cn:` entries).
-               AND x.edit_key NOT LIKE 'cn:%'
-             ORDER BY x.edit_key"
-        ))
-        .bind(SERVER)
-        .fetch_all(pool)
-        .await
-    }
+/// One decision at one place (пункт 27: one proposal = one place): the approved
+/// text there (`approved` mode; «as in the game» too — it votes, it is never written),
+/// or the most agreed proposal not approved there (`review`).
+#[derive(Debug, Clone, Default, sqlx::FromRow)]
+pub struct Decision {
+    /// The place's key.
+    pub key: String,
+    /// The English the place shows (the dictionaries' key).
+    pub english: String,
+    pub text: String,
+    /// `game` for an approval «as in the game».
+    pub variant: String,
+    pub by: String,
+    pub alternatives: i64,
+    /// What the pack's dictionaries hold for the English (the old pack's where the textmap has it).
+    pub ru_dict: Option<String>,
+    pub plugin_role: Option<String>,
+    /// A story line's place.
+    pub story_id: Option<String>,
+    pub line: Option<i32>,
+    pub part: Option<i16>,
+    pub ord: Option<i32>,
+    pub en: Option<String>,
+    /// The Russian at the place (a story line's, as the bundles compare it).
+    pub ru_here: Option<String>,
+    /// A game data place.
+    pub section: Option<String>,
+    pub object_id: Option<String>,
+    pub object_en: Option<String>,
+    pub field: Option<String>,
+    pub idx: Option<i16>,
 }
 
-/// Proposals for one story line: approved ones (`approved` mode, with the
-/// approver) or the others (`review`, with the author).
+/// Where a decision stands, and what the dictionaries hold, for the queries below.
+const DECISION_PLACE: &str = "
+     LEFT JOIN translators.story_lines s ON s.server = $1 AND s.place_key = x.key
+     LEFT JOIN translators.text_places q ON q.server = $1 AND q.place_key = x.key
+     LEFT JOIN translators.texts t ON t.server = $1 AND t.edit_key = x.english";
+const DECISION_COLUMNS: &str = "x.key, x.english, x.text, x.variant, x.by, x.alternatives,
+     CASE WHEN t.tm_entries = 0 THEN t.ru ELSE t.ru_old END AS ru_dict,
+     COALESCE(s.plugin_role, t.plugin_role) AS plugin_role,
+     s.story_id, s.line, s.part, s.ord, COALESCE(s.en, t.en) AS en,
+     CASE WHEN s.tm_key IS NULL THEN s.ru_game ELSE s.ru_old END AS ru_here,
+     q.section, q.object_id, q.object_en, q.field, q.idx";
+
+/// Every place's decision of a mode (a story only the CN client has waits for its English).
+pub async fn decisions(pool: &PgPool, review: bool) -> Result<Vec<Decision>, sqlx::Error> {
+    let from = if review {
+        "SELECT DISTINCT ON (p.edit_key) p.edit_key AS key, COALESCE(p.text_key, p.edit_key) AS english,
+                p.text, 'proposal' AS variant, COALESCE(NULLIF(u.nickname, ''), u.uid) AS by,
+                COUNT(*) OVER (PARTITION BY p.edit_key) AS alternatives
+         FROM translators.proposals p JOIN users u ON u.id = p.author_id
+         WHERE p.deleted_at IS NULL AND p.rejected_at IS NULL AND NOT p.context AND p.by_place
+           AND p.outdated_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM translators.approvals a
+                           WHERE a.edit_key = p.edit_key AND a.outdated_at IS NULL)
+         ORDER BY p.edit_key,
+                  (SELECT COUNT(*) FROM translators.agreements g WHERE g.proposal_id = p.id) DESC,
+                  p.created_at"
+    } else {
+        "SELECT a.edit_key AS key, COALESCE(a.text_key, a.edit_key) AS english, a.text, a.variant,
+                COALESCE(NULLIF(u.nickname, ''), u.uid) AS by, 1::bigint AS alternatives
+         FROM translators.approvals a JOIN users u ON u.id = a.approved_by
+         WHERE a.outdated_at IS NULL AND a.by_place"
+    };
+    sqlx::query_as(&format!(
+        "SELECT {DECISION_COLUMNS} FROM ({from}) x {DECISION_PLACE}
+         WHERE x.english NOT LIKE 'cn:%' AND x.key NOT LIKE 'cn:%'
+         ORDER BY x.english, s.story_id, s.ord, q.section, q.object_id, q.ord"
+    ))
+    .bind(SERVER)
+    .fetch_all(pool)
+    .await
+}
+
+/// The decisions as the export writes them: per English, the text most of its
+/// decided places have goes to the dictionaries (never one «as in the game»: the
+/// dictionaries already hold it); a place decided otherwise goes to the bundles'
+/// list (a story line) or to the maintainer's (a game data place). Ties: the
+/// text met first (story order).
+pub fn split(decisions: &[Decision]) -> (Vec<Row>, Vec<ContextRow>, Vec<OnlyHereRow>) {
+    let mut rows = Vec::new();
+    let mut context = Vec::new();
+    let mut only_here = Vec::new();
+    let mut at = 0;
+    while at < decisions.len() {
+        let english = &decisions[at].english;
+        let end = decisions[at..]
+            .iter()
+            .position(|d| &d.english != english)
+            .map_or(decisions.len(), |n| at + n);
+        let group = &decisions[at..end];
+        at = end;
+        // The majority's text (counted per place).
+        let mut counts: Vec<(&str, usize)> = Vec::new();
+        for d in group {
+            match counts.iter_mut().find(|(t, _)| *t == d.text) {
+                Some(c) => c.1 += 1,
+                None => counts.push((&d.text, 1)),
+            }
+        }
+        let top = counts.iter().map(|c| c.1).max().unwrap_or(0);
+        let main = counts.iter().find(|c| c.1 == top).map_or("", |c| c.0);
+        let first = group.iter().find(|d| d.text == main).unwrap_or(&group[0]);
+        // «As in the game» everywhere it is the majority: nothing to write.
+        let game = group
+            .iter()
+            .filter(|d| d.text == main)
+            .all(|d| d.variant == "game");
+        if !game {
+            rows.push(Row {
+                edit_key: english.clone(),
+                text: main.to_owned(),
+                ru_game: first.ru_dict.clone(),
+                plugin_role: first.plugin_role.clone(),
+                alternatives: group.iter().map(|d| d.alternatives).max().unwrap_or(1),
+                by: first.by.clone(),
+            });
+        }
+        for d in group.iter().filter(|d| d.text != main) {
+            if let (Some(story_id), Some(line), Some(part)) = (&d.story_id, d.line, d.part) {
+                context.push(ContextRow {
+                    edit_key: d.key.clone(),
+                    line,
+                    part,
+                    story_id: story_id.clone(),
+                    ord: d.ord,
+                    en: d.en.clone(),
+                    ru_game: d.ru_here.clone(),
+                    text: d.text.clone(),
+                    author: d.by.clone(),
+                    approved: d.variant != "proposal",
+                });
+            } else if let (Some(section), Some(object_id), Some(field)) =
+                (&d.section, &d.object_id, &d.field)
+            {
+                only_here.push(OnlyHereRow {
+                    edit_key: d.key.clone(),
+                    section: section.clone(),
+                    object_id: object_id.clone(),
+                    object_en: d.object_en.clone(),
+                    field: field.clone(),
+                    idx: d.idx.unwrap_or(0),
+                    en: d.en.clone(),
+                    ru_game: d.ru_dict.clone(),
+                    text: d.text.clone(),
+                    author: d.by.clone(),
+                    approved_by: (d.variant != "proposal").then(|| d.by.clone()),
+                });
+            }
+        }
+    }
+    (rows, context, only_here)
+}
+
+/// What the export writes, by mode: the dictionaries' entries, the story lines decided
+/// apart from their entry, the game data places decided apart (and the one-place
+/// proposals made before пункт 27, not moved).
+pub async fn collect(
+    pool: &PgPool,
+    review: bool,
+) -> Result<(Vec<Row>, Vec<ContextRow>, Vec<OnlyHereRow>), sqlx::Error> {
+    let (rows, mut context, mut only_here) = split(&decisions(pool, review).await?);
+    context.extend(old_context_rows(pool, review).await?);
+    only_here.extend(old_only_here_rows(pool).await?);
+    Ok((rows, context, only_here))
+}
+
+/// The entries of a mode, by English.
+pub async fn rows(pool: &PgPool, review: bool) -> Result<Vec<Row>, sqlx::Error> {
+    Ok(split(&decisions(pool, review).await?).0)
+}
+
+/// The story lines decided apart from their entry, by mode.
 pub async fn context_rows(pool: &PgPool, review: bool) -> Result<Vec<ContextRow>, sqlx::Error> {
+    Ok(collect(pool, review).await?.1)
+}
+
+/// The game data places decided apart from their entry, by mode.
+pub async fn only_here_rows(pool: &PgPool, review: bool) -> Result<Vec<OnlyHereRow>, sqlx::Error> {
+    Ok(collect(pool, review).await?.2)
+}
+
+/// Proposals for one story line made before пункт 27 and not moved: approved ones
+/// (`approved` mode, with the approver) or the others (`review`, with the author).
+async fn old_context_rows(pool: &PgPool, review: bool) -> Result<Vec<ContextRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT p.edit_key, p.line, p.part, p.story_id, s.ord, s.en, CASE WHEN s.tm_key IS NULL THEN s.ru_game ELSE s.ru_old END AS ru_game, p.text,
                 CASE WHEN $2 THEN COALESCE(NULLIF(u.nickname, ''), u.uid)
@@ -309,9 +440,9 @@ pub struct OnlyHereRow {
     pub approved_by: Option<String>,
 }
 
-/// Every live proposal for one place of the game data, whatever the mode:
-/// the maintainer decides on them all, approved by the lead or not.
-pub async fn only_here_rows(pool: &PgPool) -> Result<Vec<OnlyHereRow>, sqlx::Error> {
+/// Every live proposal for one place of the game data made before пункт 27 and not
+/// moved, whatever the mode: the maintainer decides on them all.
+async fn old_only_here_rows(pool: &PgPool) -> Result<Vec<OnlyHereRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT p.edit_key, p.game_section AS section, p.game_object AS object_id,
                 p.game_object_en AS object_en, p.game_field AS field, COALESCE(p.game_idx, 0)::smallint AS idx,
@@ -1135,17 +1266,22 @@ pub struct ReleaseInput {
     pub note: Option<String>,
 }
 
-/// Mark every approved entry for the game that has not gone out with the same
-/// text as gone out in `version` (dictionary, plugin and one-place lines).
-/// Returns the release with its counts; nothing new is still a release (0).
+/// Mark every approved place for the game that has not gone out with the same
+/// text as gone out in `version` (dictionary, plugin; a place decided apart from
+/// its entry, `context`). Returns the release with its counts; nothing new is still a release (0).
 pub async fn mark_release(
     pool: &PgPool,
     version: &str,
     note: Option<&str>,
     by: uuid::Uuid,
 ) -> Result<i64, sqlx::Error> {
-    let rows = rows(pool, false).await?;
-    let context = context_rows(pool, false).await?;
+    let decided = decisions(pool, false).await?;
+    let (rows, _, _) = split(&decided);
+    let main: HashMap<&str, &str> = rows
+        .iter()
+        .map(|r| (r.edit_key.as_str(), r.text.as_str()))
+        .collect();
+    let context = old_context_rows(pool, false).await?;
     let mut tx = pool.begin().await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO translators.releases (version, note, released_by) VALUES ($1, $2, $3) RETURNING id",
@@ -1161,19 +1297,21 @@ pub async fn mark_release(
                            WHERE i.edit_key = $2 AND i.text = $3
                              AND i.story_id IS NOT DISTINCT FROM $5 AND i.line IS NOT DISTINCT FROM $6
                              AND i.part IS NOT DISTINCT FROM $7)";
-    for r in &rows {
-        if r.ru_game.as_deref() == Some(r.text.as_str()) {
+    for d in &decided {
+        if d.variant == "game" || d.ru_dict.as_deref() == Some(d.text.as_str()) {
             continue;
         }
-        let kind = if for_plugin(r.plugin_role.as_deref()) {
+        let kind = if main.get(d.english.as_str()) != Some(&d.text.as_str()) {
+            "context"
+        } else if for_plugin(d.plugin_role.as_deref()) {
             "plugin"
         } else {
             "dictionary"
         };
         sqlx::query(new_item)
             .bind(id)
-            .bind(&r.edit_key)
-            .bind(&r.text)
+            .bind(&d.key)
+            .bind(&d.text)
             .bind(kind)
             .bind(None::<String>)
             .bind(None::<i32>)
