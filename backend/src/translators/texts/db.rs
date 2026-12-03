@@ -27,10 +27,10 @@ pub async fn store(
         .bind(server)
         .execute(&mut **tx)
         .await?;
-    // 10 binds per row, under Postgres's 65,535-parameter limit.
-    for chunk in rows.chunks(5_000) {
+    // 13 binds per row, under Postgres's 65,535-parameter limit.
+    for chunk in rows.chunks(4_000) {
         let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
-            "INSERT INTO translators.texts (server, edit_key, en, ru, file, plugin_role, ru_plugin, sections, places, fold) ",
+            "INSERT INTO translators.texts (server, edit_key, en, ru, file, plugin_role, ru_plugin, sections, places, fold, ru_old, tm_entries, tm_variants) ",
         );
         qb.push_values(chunk, |mut b, r| {
             b.push_bind(server)
@@ -47,16 +47,19 @@ pub async fn store(
                         .collect::<Vec<String>>(),
                 )
                 .push_bind(i32::try_from(r.places).unwrap_or(i32::MAX))
-                .push_bind(fold_row(&r.en, r.ru.as_deref()));
+                .push_bind(fold_text(r))
+                .push_bind(&r.ru_old)
+                .push_bind(i32::try_from(r.tm_entries).unwrap_or(i32::MAX))
+                .push_bind(i32::try_from(r.tm_variants).unwrap_or(i32::MAX));
         });
         // One row per entry (the unique index on the key's hash); the builder never repeats one.
         qb.push(" ON CONFLICT DO NOTHING");
         qb.build().execute(&mut **tx).await?;
     }
-    // 11 binds per row.
-    for chunk in places.chunks(5_500) {
+    // 13 binds per row.
+    for chunk in places.chunks(4_500) {
         let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
-            "INSERT INTO translators.text_places (server, edit_key, section, object_id, object_en, field, idx, note, ord, of_key, cn) ",
+            "INSERT INTO translators.text_places (server, edit_key, section, object_id, object_en, field, idx, note, ord, of_key, cn, tm_key, ru) ",
         );
         qb.push_values(chunk, |mut b, p| {
             b.push_bind(server)
@@ -69,7 +72,9 @@ pub async fn store(
                 .push_bind(&p.note)
                 .push_bind(p.ord)
                 .push_bind(&p.of_key)
-                .push_bind(&p.cn);
+                .push_bind(&p.cn)
+                .push_bind(&p.tm_key)
+                .push_bind(&p.ru);
         });
         qb.build().execute(&mut **tx).await?;
     }
@@ -86,6 +91,16 @@ pub async fn store(
         .execute(&mut **tx)
         .await?;
     Ok(())
+}
+
+/// What the search looks in: the English, the game's Russian and the old
+/// pack's when it differs (a text the textmap has no Russian for is found by
+/// the old pack's words too).
+fn fold_text(r: &TextRow) -> String {
+    match r.ru_old.as_deref().filter(|o| Some(*o) != r.ru.as_deref()) {
+        Some(old) => format!("{}\n{}", fold_row(&r.en, r.ru.as_deref()), super::fold(old)),
+        None => fold_row(&r.en, r.ru.as_deref()),
+    }
 }
 
 /// Replace the server's list of markup tags inside the import's transaction.

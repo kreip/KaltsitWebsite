@@ -60,6 +60,12 @@ pub struct TextRow {
     pub ru_plugin: Option<String>,
     pub sections: Vec<&'static str>,
     pub places: u32,
+    /// The old pack's Russian (the dictionaries'), when the textmap gave the game's.
+    pub ru_old: Option<String>,
+    /// How many textmap entries hold the English (0: not in the textmap — `ru` is the old pack's).
+    pub tm_entries: u32,
+    /// How many different translations those entries have.
+    pub tm_variants: u32,
 }
 
 /// A game data place of an entry.
@@ -78,6 +84,10 @@ pub struct TextPlace {
     pub of_key: Option<String>,
     /// The Chinese at the same place of the CN client's tables, when found.
     pub cn: Option<String>,
+    /// The textmap's key of this place, when one was found.
+    pub tm_key: Option<String>,
+    /// The textmap's translation at this place (none when empty or no key).
+    pub ru: Option<String>,
 }
 
 /// The import's list of texts.
@@ -170,6 +180,9 @@ impl<'a> Builder<'a> {
             ru_plugin,
             sections: Vec::new(),
             places: 0,
+            ru_old: None,
+            tm_entries: 0,
+            tm_variants: 0,
         })
     }
 
@@ -206,6 +219,8 @@ impl<'a> Builder<'a> {
             ord: *ord,
             of_key: p.of_key.clone(),
             cn,
+            tm_key: None,
+            ru: None,
         });
         *ord += 1;
         self.rows[i].places += 1;
@@ -246,6 +261,9 @@ pub fn collect(
                     ru_plugin: None,
                     sections: Vec::new(),
                     places: 0,
+                    ru_old: None,
+                    tm_entries: 0,
+                    tm_variants: 0,
                 }),
             };
             b.rows[i].places += 1;
@@ -327,6 +345,9 @@ pub fn collect(
             ru_plugin: ru_plugin.filter(|p| *p != e.value),
             sections: Vec::new(),
             places: 0,
+            ru_old: None,
+            tm_entries: 0,
+            tm_variants: 0,
         });
         b.place(
             i,
@@ -396,6 +417,9 @@ pub fn collect(
             ru_plugin: ru_plugin.filter(|p| *p != e.value),
             sections: Vec::new(),
             places: 0,
+            ru_old: None,
+            tm_entries: 0,
+            tm_variants: 0,
         });
         let links = linker.link(key);
         if links.is_empty() {
@@ -426,6 +450,9 @@ pub fn collect(
             ru_plugin: None,
             sections: Vec::new(),
             places: 0,
+            ru_old: None,
+            tm_entries: 0,
+            tm_variants: 0,
         });
         b.tag(i, OTHER);
     }
@@ -519,6 +546,8 @@ mod tests {
             ai: None,
             arktr_match: None,
             edit_key: "Hello.".to_owned(),
+            tm_key: None,
+            ru_old: None,
         });
         // A speaker said twice in a scene: one place, the scene.
         let mut child = hello[0].clone();

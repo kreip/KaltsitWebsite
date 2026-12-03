@@ -507,6 +507,8 @@ async fn history_of_a_line() {
                     ai: None,
                     arktr_match: None,
                     edit_key: "Hello.".to_owned(),
+                    tm_key: None,
+                    ru_old: None,
                 },
                 Line {
                     line: 2,
@@ -528,6 +530,8 @@ async fn history_of_a_line() {
                     ai: None,
                     arktr_match: None,
                     edit_key: "Bye.".to_owned(),
+                    tm_key: None,
+                    ru_old: None,
                 },
             ],
         )],
@@ -535,6 +539,7 @@ async fn history_of_a_line() {
         sova_notes: Vec::new(),
         names_ru: Vec::new(),
         texts: backend::translators::texts::Texts::default(),
+        tm_only: Vec::new(),
         summary: import::ImportSummary::default(),
     };
     let keys = ["Hello.".to_owned(), "Bye.".to_owned()];
@@ -672,6 +677,9 @@ async fn texts_are_stored_and_searched() {
                 ru_plugin: None,
                 sections: sections.to_vec(),
                 places: 1,
+                ru_old: None,
+                tm_entries: 0,
+                tm_variants: 0,
             }
         };
     let rows = vec![
@@ -716,6 +724,8 @@ async fn texts_are_stored_and_searched() {
         ord: 0,
         of_key: None,
         cn: None,
+        tm_key: None,
+        ru: None,
     }];
     line(
         &pool,
@@ -1052,6 +1062,9 @@ async fn a_long_text_is_edited() {
         ru_plugin: None,
         sections: vec![section],
         places: 1,
+        ru_old: None,
+        tm_entries: 0,
+        tm_variants: 0,
     };
     let at = |key: &str, section: &'static str, field: &str, note: &str| TextPlace {
         edit_key: key.to_owned(),
@@ -1064,6 +1077,8 @@ async fn a_long_text_is_edited() {
         ord: 0,
         of_key: None,
         cn: None,
+        tm_key: None,
+        ru: None,
     };
     let rows = vec![
         row("Amiya", "Амия", "operators"),

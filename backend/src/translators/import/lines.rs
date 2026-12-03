@@ -36,6 +36,10 @@ pub struct Line {
     /// The key of an edit: the dictionary entry found for the whole text,
     /// else the whole English as the plugin sees it (`plain`).
     pub edit_key: String,
+    /// The textmap's key of the line, when the textmap has it (then `ru_game` is its translation).
+    pub tm_key: Option<String>,
+    /// The old pack's Russian (the dictionaries'), kept when the textmap gave `ru_game`.
+    pub ru_old: Option<String>,
 }
 
 /// Every text a reader sees, from the parsed commands, the way the book

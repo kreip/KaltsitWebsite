@@ -1,0 +1,619 @@
+//! The textmap laid over what the import built from the scripts and the old
+//! pack: the game's Russian becomes the textmap's `translation` at each key,
+//! the old pack's Russian is kept apart (`ru_old`, the «Старый пак» variant).
+//!
+//! - **The story**: a site line finds its entry by the script's path, line and
+//!   option (`Address::Story`); an entry of a site story with no line there (a
+//!   note, an old numeric key) is added to the story as it is; a story the
+//!   site's library lacks becomes a story of its own (`tm:<path>`), its lines
+//!   straight from the textmap.
+//! - **Every other text**: by its English (as the game looks it up); each game
+//!   data place takes an entry of its record when the key names the record's
+//!   id, else the next one with that English; the entries left over are places
+//!   of their own («Интерфейс и прочее», named by the key). An English no text
+//!   of the site has becomes a text of its own.
+//!
+//! A text the textmap does not have keeps the old pack's Russian as before.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use super::{Address, Entry, StoryKind, key_kind};
+use crate::translators::import::StoryLines;
+use crate::translators::import::lines::{Line, Matcher};
+use crate::translators::texts::gamedata::{OTHER, STORY};
+use crate::translators::texts::{TextPlace, TextRow, Texts};
+
+/// The field of a place named by a textmap key alone (`object_id` the table, `note` the rest of the key).
+pub const TM_FIELD: &str = "tm";
+/// A site story's line for an old numeric key: past every line of a script.
+const NUMBERED_LINE: u32 = 1_000_000;
+const EXAMPLES: usize = 5;
+
+/// How many entries of a kind of key there were, had a translation, and found their place.
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KindCount {
+    pub entries: usize,
+    pub with_ru: usize,
+    /// Found a site line or a site text (by the address, or by the English).
+    pub matched: usize,
+    /// Shown as they are: lines added to a site story, a story of their own, a text of their own.
+    pub added: usize,
+}
+
+/// An entry that found no site line or text, as an example.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TmExample {
+    pub kind: String,
+    pub key: String,
+    pub en: String,
+}
+
+/// What the textmap gave, for the import's summary.
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TextmapSummary {
+    pub entries: usize,
+    /// Entries whose `\n` was written as a backslash and an n (made real breaks).
+    pub literal_breaks: usize,
+    /// By kind of key: `block`, `choice`, `subtitle`, `multiline`, `note`, `numeric`, `speaker`, `info`, `table`.
+    pub by_kind: HashMap<String, KindCount>,
+    /// The site's story lines, and those with a textmap key; the others by kind (the scripts' stickers…).
+    pub story_lines: usize,
+    pub story_lines_with_key: usize,
+    pub story_lines_without_key: HashMap<String, usize>,
+    /// Lines added to site stories (notes, old numeric keys) by kind of key.
+    pub story_lines_added: HashMap<String, usize>,
+    /// Stories the library lacks, shown from the textmap: stories, their lines, groups.
+    pub tm_only_stories: usize,
+    pub tm_only_lines: usize,
+    /// Story lines with a key (the site's, added and the textmap's own stories): the textmap's
+    /// Russian and the old pack's — both, the same, different; only one of them; neither.
+    pub story_same: usize,
+    pub story_differ: usize,
+    pub story_tm_only: usize,
+    /// «Старый пак»: no translation in the textmap, the old pack's Russian shown as a variant.
+    pub story_old_pack: usize,
+    pub story_no_ru: usize,
+    /// Texts outside the story (and the story's entries in the list of every text).
+    pub texts_with_tm: usize,
+    pub texts_without_tm: usize,
+    pub texts_added: usize,
+    pub texts_old_pack: usize,
+    pub texts_no_ru: usize,
+    /// Texts whose entries have different translations at different places.
+    pub texts_differ: usize,
+    pub places_with_key: usize,
+    pub places_added: usize,
+    /// Places of a dictionary file («Интерфейс и прочее» by file) replaced by the textmap's keys.
+    pub places_replaced: usize,
+    /// Speakers' names with a translation in the textmap.
+    pub speakers_with_ru: usize,
+    pub examples: Vec<TmExample>,
+}
+
+/// A story only the textmap has (not in the site's library).
+#[derive(Debug, Clone)]
+pub struct TmStory {
+    pub story_id: String,
+    pub path: String,
+    pub group_id: String,
+    pub group_en: String,
+    pub group_ru: String,
+    pub name: String,
+    pub sort: i32,
+    pub lines: Vec<Line>,
+}
+
+/// What the overlay adds to the import's output.
+#[derive(Default)]
+pub struct Applied {
+    pub tm_only: Vec<TmStory>,
+    pub summary: TextmapSummary,
+}
+
+struct Index {
+    /// `(path, line, part)` → entry.
+    story: HashMap<(String, u32, i16), usize>,
+    /// A story's every entry (line-keyed and numbered), in the file's order.
+    by_path: HashMap<String, Vec<usize>>,
+    /// Table and speaker entries by English.
+    by_en: HashMap<String, Vec<usize>>,
+    /// A speaker's English name → the textmap's Russian.
+    speaker_ru: HashMap<String, String>,
+}
+
+fn index(entries: &[Entry]) -> Index {
+    let mut ix = Index {
+        story: HashMap::new(),
+        by_path: HashMap::new(),
+        by_en: HashMap::new(),
+        speaker_ru: HashMap::new(),
+    };
+    for (i, e) in entries.iter().enumerate() {
+        match super::address(&e.key) {
+            Some(Address::Story {
+                path, line, part, ..
+            }) => {
+                ix.story.insert((path.to_owned(), line, part), i);
+                ix.by_path.entry(path.to_owned()).or_default().push(i);
+            }
+            Some(Address::Numbered { path, .. }) => {
+                ix.by_path.entry(path.to_owned()).or_default().push(i);
+            }
+            Some(Address::Speaker) => {
+                if let Some(ru) = e.ru() {
+                    ix.speaker_ru.insert(e.en.clone(), ru.to_owned());
+                }
+                ix.by_en.entry(e.en.clone()).or_default().push(i);
+            }
+            Some(Address::Table { .. }) => {
+                ix.by_en.entry(e.en.clone()).or_default().push(i);
+            }
+            None => {}
+        }
+    }
+    ix
+}
+
+/// The textmap's Russian over a line built from a script: the old pack's moves to `ru_old`.
+fn lay_over(l: &mut Line, e: &Entry, speaker_ru: &HashMap<String, String>) {
+    l.ru_old = l.ru_game.take();
+    l.ru_game = e.ru().map(str::to_owned);
+    l.ru_game_source = Some("textmap".to_owned());
+    l.ru_game_match = None;
+    // The dictionary's value beside the plugin's: the old pack's business, «Старый пак» shows it.
+    l.ru_dict = None;
+    l.tm_key = Some(e.key.clone());
+    if !e.cn.trim().is_empty() {
+        l.cn = Some(e.cn.clone());
+    }
+    let (_, speaker_cn) = e.speakers();
+    if !speaker_cn.trim().is_empty() {
+        l.speaker_cn = Some(speaker_cn.to_owned());
+    }
+    if let Some(ru) = speaker_ru.get(&l.speaker_en) {
+        l.speaker_ru = Some(ru.clone());
+    }
+}
+
+/// A line straight from an entry (an added one, or a story of the textmap's own).
+fn entry_line(e: &Entry, matcher: &Matcher<'_>, speaker_ru: &HashMap<String, String>) -> Option<Line> {
+    let (line, part, kind) = match super::address(&e.key)? {
+        Address::Story {
+            line, part, kind, ..
+        } => (line, part, kind),
+        Address::Numbered { n, .. } => (NUMBERED_LINE + n, 0, StoryKind::Block),
+        _ => return None,
+    };
+    let (speaker_en, _) = e.speakers();
+    let mut l = Line {
+        line,
+        part,
+        kind: kind.line_kind(!speaker_en.trim().is_empty() && kind != StoryKind::Note),
+        speaker_en: if kind == StoryKind::Note {
+            String::new()
+        } else {
+            speaker_en.trim().to_owned()
+        },
+        en: e.en.clone(),
+        ..Line::default()
+    };
+    // The old pack's Russian and the edit's key, as for a line of a script.
+    matcher.apply(&mut l);
+    lay_over(&mut l, e, speaker_ru);
+    Some(l)
+}
+
+/// The group of a story the library lacks: Integrated Strategies, Reclamation Algorithm, April Fools, tutorials, or the rest.
+fn group_of(path: &str) -> (&'static str, &'static str, &'static str) {
+    let p = path.to_lowercase();
+    if p.contains("/roguelike/") {
+        ("tm:roguelike", "Integrated Strategies", "Интегрированные стратегии")
+    } else if p.contains("/sandboxperm/") {
+        ("tm:sandbox", "Reclamation Algorithm", "Алгоритм возрождения")
+    } else if p.split('/').any(|s| s.starts_with("act") && s.ends_with("fun")) {
+        ("tm:fun", "April Fools", "Первое апреля")
+    } else if p.starts_with("obt/guide/") || p.starts_with("obt/tutorial/") {
+        ("tm:tutorial", "Tutorials", "Обучение")
+    } else {
+        ("tm:other", "Other stories", "Прочие истории")
+    }
+}
+
+/// A story's name from the game's story table (`story_review_table.json`): code, name, «before / after».
+fn review_names(excel_dir: &Path) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let Ok(text) = std::fs::read_to_string(excel_dir.join("story_review_table.json")) else {
+        return out;
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return out;
+    };
+    let reviews = v
+        .get("Story_reviews")
+        .and_then(|r| r.as_array())
+        .cloned()
+        .unwrap_or_default();
+    for r in reviews {
+        let datas = r
+            .pointer("/value/InfoUnlockDatas")
+            .and_then(|d| d.as_array())
+            .cloned()
+            .unwrap_or_default();
+        for d in datas {
+            let s = |k: &str| d.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_owned();
+            let txt = s("StoryTxt");
+            if txt.is_empty() {
+                continue;
+            }
+            let name = [s("StoryCode"), s("StoryName")]
+                .into_iter()
+                .filter(|x| !x.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let tag = s("AvgTag");
+            let name = if tag.is_empty() { name } else { format!("{name} · {tag}") };
+            if !name.is_empty() {
+                out.insert(txt, name);
+            }
+        }
+    }
+    out
+}
+
+fn example(summary: &mut TextmapSummary, kind: &str, e: &Entry) {
+    if summary.examples.iter().filter(|x| x.kind == kind).count() < EXAMPLES {
+        summary.examples.push(TmExample {
+            kind: kind.to_owned(),
+            key: e.key.clone(),
+            en: e.en.chars().take(120).collect(),
+        });
+    }
+}
+
+/// The most common translation (the first among equals) and how many different ones there are.
+fn majority<'a>(all: impl Iterator<Item = Option<&'a str>>) -> (Option<String>, u32) {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for t in all.flatten() {
+        match counts.iter_mut().find(|(x, _)| *x == t) {
+            Some(c) => c.1 += 1,
+            None => counts.push((t, 1)),
+        }
+    }
+    let best = counts
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.1.cmp(&b.1.1).then(b.0.cmp(&a.0)))
+        .map(|(_, (t, _))| (*t).to_owned());
+    (best, u32::try_from(counts.len()).unwrap_or(u32::MAX))
+}
+
+/// Lay the textmap over the built stories and texts.
+#[allow(clippy::too_many_lines)]
+pub fn apply(
+    entries: &[Entry],
+    literal_breaks: usize,
+    stories: &mut [StoryLines],
+    story_txt: &HashMap<String, String>,
+    texts: &mut Texts,
+    matcher: &Matcher<'_>,
+    excel_dir: &Path,
+) -> Applied {
+    let ix = index(entries);
+    let mut s = TextmapSummary {
+        entries: entries.len(),
+        literal_breaks,
+        speakers_with_ru: ix.speaker_ru.len(),
+        ..TextmapSummary::default()
+    };
+    for e in entries {
+        let c = s.by_kind.entry(key_kind(&e.key).to_owned()).or_default();
+        c.entries += 1;
+        c.with_ru += usize::from(e.ru().is_some());
+    }
+    let mut used = vec![false; entries.len()];
+
+    // The site's stories.
+    let mut site_paths: HashSet<&str> = HashSet::new();
+    for (id, lines) in stories.iter_mut() {
+        let Some(txt) = story_txt.get(id) else {
+            continue;
+        };
+        site_paths.insert(txt.as_str());
+        for l in lines.iter_mut() {
+            s.story_lines += 1;
+            match ix.story.get(&(txt.clone(), l.line, l.part)) {
+                Some(&i) => {
+                    used[i] = true;
+                    lay_over(l, &entries[i], &ix.speaker_ru);
+                    s.story_lines_with_key += 1;
+                    s.by_kind
+                        .entry(key_kind(&entries[i].key).to_owned())
+                        .or_default()
+                        .matched += 1;
+                }
+                None => *s.story_lines_without_key.entry(l.kind.to_owned()).or_default() += 1,
+            }
+        }
+        // The story's entries with no line of the script: shown as they are.
+        let taken: HashSet<(u32, i16)> = lines.iter().map(|l| (l.line, l.part)).collect();
+        let mut added = false;
+        for &i in ix.by_path.get(txt).map(Vec::as_slice).unwrap_or_default() {
+            if used[i] {
+                continue;
+            }
+            used[i] = true;
+            let e = &entries[i];
+            let kind = key_kind(&e.key);
+            match entry_line(e, matcher, &ix.speaker_ru) {
+                Some(l) if !taken.contains(&(l.line, l.part)) => {
+                    lines.push(l);
+                    added = true;
+                    *s.story_lines_added.entry(kind.to_owned()).or_default() += 1;
+                    s.by_kind.entry(kind.to_owned()).or_default().added += 1;
+                    example(&mut s, kind, e);
+                }
+                _ => example(&mut s, kind, e),
+            }
+        }
+        if added {
+            lines.sort_by_key(|l| (l.line, l.part));
+        }
+    }
+
+    // The stories the library lacks.
+    let names = review_names(excel_dir);
+    let mut paths: Vec<&String> = ix
+        .by_path
+        .keys()
+        .filter(|p| !site_paths.contains(p.as_str()))
+        .collect();
+    paths.sort();
+    let mut tm_only = Vec::new();
+    for (n, path) in paths.into_iter().enumerate() {
+        let mut lines: Vec<Line> = Vec::new();
+        let mut taken: HashSet<(u32, i16)> = HashSet::new();
+        for &i in &ix.by_path[path] {
+            used[i] = true;
+            let e = &entries[i];
+            let kind = key_kind(&e.key);
+            if let Some(l) = entry_line(e, matcher, &ix.speaker_ru)
+                && taken.insert((l.line, l.part))
+            {
+                lines.push(l);
+                s.by_kind.entry(kind.to_owned()).or_default().added += 1;
+            }
+        }
+        lines.sort_by_key(|l| (l.line, l.part));
+        let (group_id, group_en, group_ru) = group_of(path);
+        let file = path.rsplit('/').next().unwrap_or(path);
+        s.tm_only_lines += lines.len();
+        tm_only.push(TmStory {
+            story_id: format!("tm:{path}"),
+            path: path.clone(),
+            group_id: group_id.to_owned(),
+            group_en: group_en.to_owned(),
+            group_ru: group_ru.to_owned(),
+            name: names.get(path).cloned().unwrap_or_else(|| file.to_owned()),
+            sort: i32::try_from(n).unwrap_or(i32::MAX),
+            lines,
+        });
+    }
+    s.tm_only_stories = tm_only.len();
+
+    // Every story line with a key: the textmap's Russian against the old pack's.
+    let mut story_ru: HashMap<&str, Vec<Option<&str>>> = HashMap::new();
+    for l in stories
+        .iter()
+        .flat_map(|(_, ls)| ls.iter())
+        .chain(tm_only.iter().flat_map(|st| st.lines.iter()))
+        .filter(|l| l.tm_key.is_some())
+    {
+        match (l.ru_game.as_deref(), l.ru_old.as_deref()) {
+            (Some(a), Some(b)) if a == b => s.story_same += 1,
+            (Some(_), Some(_)) => s.story_differ += 1,
+            (Some(_), None) => s.story_tm_only += 1,
+            (None, Some(_)) => s.story_old_pack += 1,
+            (None, None) => s.story_no_ru += 1,
+        }
+        story_ru
+            .entry(l.edit_key.as_str())
+            .or_default()
+            .push(l.ru_game.as_deref());
+    }
+
+    // The list of every text.
+    let mut places_of: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, p) in texts.places.iter().enumerate() {
+        places_of.entry(p.edit_key.clone()).or_default().push(i);
+    }
+    let mut drop_place = vec![false; texts.places.len()];
+    let mut new_places: Vec<TextPlace> = Vec::new();
+    let mut tm_ord: HashMap<String, i32> = HashMap::new();
+    let mut tm_place = |row: &TextRow, e: &Entry, new_places: &mut Vec<TextPlace>| {
+        let Some(Address::Table { table, rest }) = super::address(&e.key) else {
+            return;
+        };
+        let ord = tm_ord.entry(table.to_owned()).or_insert(0);
+        new_places.push(TextPlace {
+            edit_key: row.edit_key.clone(),
+            section: OTHER,
+            object_id: table.to_owned(),
+            object_en: table.to_owned(),
+            field: TM_FIELD.to_owned(),
+            idx: 0,
+            note: rest.to_owned(),
+            ord: *ord,
+            of_key: None,
+            cn: Some(e.cn.clone()).filter(|c| !c.trim().is_empty()),
+            tm_key: Some(e.key.clone()),
+            ru: e.ru().map(str::to_owned),
+        });
+        *ord += 1;
+    };
+    for row in &mut texts.rows {
+        let mut cands: Vec<usize> = ix.by_en.get(&row.en).cloned().unwrap_or_default();
+        if row.edit_key != row.en {
+            cands.extend(ix.by_en.get(&row.edit_key).cloned().unwrap_or_default());
+        }
+        cands.retain(|&i| !used[i]);
+        let story = story_ru.get(row.edit_key.as_str());
+        if cands.is_empty() && story.is_none() {
+            s.texts_without_tm += 1;
+            continue;
+        }
+        let (ru, variants) = majority(
+            cands
+                .iter()
+                .map(|&i| entries[i].ru())
+                .chain(story.into_iter().flatten().copied()),
+        );
+        row.ru_old = row.ru.take();
+        row.ru = ru;
+        row.tm_entries = u32::try_from(cands.len() + story.map_or(0, Vec::len)).unwrap_or(u32::MAX);
+        row.tm_variants = variants;
+        s.texts_with_tm += 1;
+        s.texts_differ += usize::from(variants > 1);
+        match (&row.ru, &row.ru_old) {
+            (None, Some(_)) => s.texts_old_pack += 1,
+            (None, None) => s.texts_no_ru += 1,
+            _ => {}
+        }
+        for &i in &cands {
+            s.by_kind
+                .entry(key_kind(&entries[i].key).to_owned())
+                .or_default()
+                .matched += 1;
+        }
+        // Each game data place: the entry of its record, else the next one.
+        let mut left: Vec<usize> = cands.clone();
+        let mut places = 0i64;
+        for &pi in places_of.get(&row.edit_key).map(Vec::as_slice).unwrap_or_default() {
+            let p = &mut texts.places[pi];
+            if p.section == STORY {
+                continue;
+            }
+            if p.section == OTHER && p.field == "text" {
+                if !cands.is_empty() {
+                    drop_place[pi] = true;
+                    places -= 1;
+                    s.places_replaced += 1;
+                }
+                continue;
+            }
+            let mark = format!(":{}:", p.object_id);
+            let pick = left
+                .iter()
+                .position(|&i| format!("{}:", entries[i].key).contains(&mark))
+                .or_else(|| (!left.is_empty()).then_some(0));
+            if let Some(k) = pick {
+                let e = &entries[left.remove(k)];
+                p.tm_key = Some(e.key.clone());
+                p.ru = e.ru().map(str::to_owned);
+                if p.cn.is_none() && !e.cn.trim().is_empty() {
+                    p.cn = Some(e.cn.clone());
+                }
+                s.places_with_key += 1;
+            }
+        }
+        // The rest: places of their own, by the key (a speaker's name is at its scenes already).
+        for i in left {
+            if matches!(super::address(&entries[i].key), Some(Address::Table { .. })) {
+                tm_place(row, &entries[i], &mut new_places);
+                places += 1;
+                s.places_added += 1;
+                if row.sections.is_empty() {
+                    row.sections.push(OTHER);
+                }
+            }
+        }
+        row.places = u32::try_from((i64::from(row.places) + places).max(0)).unwrap_or(0);
+        for &i in &cands {
+            used[i] = true;
+        }
+    }
+    // An English no text of the site has: a text of its own.
+    let mut fresh: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut fresh_at: HashMap<&str, usize> = HashMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        if used[i] || !matches!(super::address(&e.key), Some(Address::Table { .. })) {
+            continue;
+        }
+        match fresh_at.get(e.en.as_str()) {
+            Some(&k) => fresh[k].1.push(i),
+            None => {
+                fresh_at.insert(e.en.as_str(), fresh.len());
+                fresh.push((e.en.clone(), vec![i]));
+            }
+        }
+    }
+    for (en, list) in fresh {
+        let (ru, variants) = majority(list.iter().map(|&i| entries[i].ru()));
+        let row = TextRow {
+            edit_key: en.clone(),
+            en,
+            ru,
+            file: None,
+            plugin_role: None,
+            ru_plugin: None,
+            sections: vec![OTHER],
+            places: u32::try_from(list.len()).unwrap_or(u32::MAX),
+            ru_old: None,
+            tm_entries: u32::try_from(list.len()).unwrap_or(u32::MAX),
+            tm_variants: variants,
+        };
+        for &i in &list {
+            let e = &entries[i];
+            let kind = key_kind(&e.key);
+            s.by_kind.entry(kind.to_owned()).or_default().added += 1;
+            example(&mut s, kind, e);
+            tm_place(&row, e, &mut new_places);
+            s.places_added += 1;
+        }
+        s.texts_added += 1;
+        s.texts_differ += usize::from(variants > 1);
+        if row.ru.is_none() {
+            s.texts_no_ru += 1;
+        }
+        texts.rows.push(row);
+    }
+    let mut keep = drop_place.into_iter();
+    texts.places.retain(|_| !keep.next().unwrap_or(false));
+    texts.places.extend(new_places);
+    Applied {
+        tm_only,
+        summary: s,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn majority_picks_the_most_common() {
+        let (ru, n) = majority([Some("Ась?"), Some("Что?"), Some("Что?"), None].into_iter());
+        assert_eq!(ru.as_deref(), Some("Что?"));
+        assert_eq!(n, 2);
+        let (ru, n) = majority([None, None].into_iter());
+        assert_eq!(ru, None);
+        assert_eq!(n, 0);
+        let (ru, _) = majority([Some("А"), Some("Б")].into_iter());
+        assert_eq!(ru.as_deref(), Some("А"));
+    }
+
+    #[test]
+    fn groups_of_stories() {
+        assert_eq!(group_of("obt/Roguelike/RO1/level_rogue1_ending_1").0, "tm:roguelike");
+        assert_eq!(group_of("obt/sandboxperm/sandbox_1/sandbox_1_1").0, "tm:sandbox");
+        assert_eq!(group_of("activities/act4fun/level_act4fun_entry").0, "tm:fun");
+        assert_eq!(group_of("obt/tutorial/level/main_01-02").0, "tm:tutorial");
+        assert_eq!(group_of("activities/act13mini/level_act13mini_st01").0, "tm:other");
+    }
+}

@@ -1075,11 +1075,24 @@ async fn import_now(state: &AppState, sources: Sources) -> Result<(), ApiError> 
             game.library.extend(st.avg_tag.clone());
         }
     }
+    // Kolooo's textmap, when one was uploaded: the game's Russian by key.
+    let textmap = match super::textmap::current() {
+        Some(path) => {
+            phase("textmap");
+            Some(
+                tokio::task::spawn_blocking(move || super::textmap::load(&path))
+                    .await
+                    .map_err(|e| ApiError::Internal(e.into()))??,
+            )
+        }
+        None => None,
+    };
     phase("reading");
-    let built =
-        tokio::task::spawn_blocking(move || import::build(&sources, &assets_dir, &stories, &game))
-            .await
-            .map_err(|e| ApiError::Internal(e.into()))??;
+    let built = tokio::task::spawn_blocking(move || {
+        import::build(&sources, &assets_dir, &stories, &game, textmap)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.into()))??;
     let summary = &built.summary;
     phase("storing");
     import::store(&state.db, SERVER, started_at, &built).await?;

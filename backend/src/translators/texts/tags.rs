@@ -197,6 +197,9 @@ mod tests {
             ru_plugin: None,
             sections: Vec::new(),
             places: 0,
+            ru_old: None,
+            tm_entries: 0,
+            tm_variants: 0,
         };
         let rows = vec![
             row("ATK <@ba.vup>+10</>, <$ba.stun>Stuns</>"),

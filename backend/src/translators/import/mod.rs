@@ -128,6 +128,8 @@ pub struct ImportSummary {
     pub texts: usize,
     pub texts_by_section: HashMap<String, usize>,
     pub text_places: usize,
+    /// What the textmap gave (`textmap/apply.rs`), when there was one.
+    pub textmap: Option<crate::translators::textmap::apply::TextmapSummary>,
     pub millis: u128,
 }
 
@@ -172,6 +174,8 @@ pub struct Built {
     pub names_ru: Vec<(String, String)>,
     /// Every text of the game in one list (see [`crate::translators::texts`]).
     pub texts: crate::translators::texts::Texts,
+    /// The stories only the textmap has (not in the site's library).
+    pub tm_only: Vec<crate::translators::textmap::apply::TmStory>,
     pub summary: ImportSummary,
 }
 
@@ -253,6 +257,7 @@ pub fn build(
     assets_dir: &Path,
     stories: &[(String, StoryRef)],
     game: &GameNames,
+    textmap: Option<crate::translators::textmap::Loaded>,
 ) -> anyhow::Result<Built> {
     let started = std::time::Instant::now();
     let mut summary = ImportSummary {
@@ -465,7 +470,7 @@ pub fn build(
         })
         .collect();
     names_ru.sort();
-    let texts = crate::translators::texts::collect(
+    let mut texts = crate::translators::texts::collect(
         &dict,
         plugin.as_ref(),
         &matcher,
@@ -473,6 +478,25 @@ pub fn build(
         &assets_dir.join("gamedata").join("excel"),
         cn_excel.as_deref().map(|d| (d, &speakers)),
     );
+    // The textmap: the game's Russian by key, the old pack's kept apart.
+    let mut tm_only = Vec::new();
+    if let Some(tm) = textmap {
+        let story_txt: HashMap<String, String> = stories
+            .iter()
+            .map(|(id, r)| (id.clone(), r.story_txt.clone()))
+            .collect();
+        let applied = crate::translators::textmap::apply::apply(
+            &tm.entries,
+            tm.literal_breaks,
+            &mut out,
+            &story_txt,
+            &mut texts,
+            &matcher,
+            &assets_dir.join("gamedata").join("excel"),
+        );
+        tm_only = applied.tm_only;
+        summary.textmap = Some(applied.summary);
+    }
     summary.texts = texts.rows.len();
     summary.text_places = texts.places.len();
     if cn_excel.is_some() {
@@ -520,6 +544,7 @@ pub fn build(
         sova_notes,
         names_ru,
         texts,
+        tm_only,
         summary,
     })
 }
@@ -545,9 +570,10 @@ pub async fn store(
         sova_notes,
         names_ru,
         texts,
+        tm_only,
         summary,
     } = built;
-    // 23 binds per row, under Postgres's 65,535-parameter limit.
+    // 25 binds per row, under Postgres's 65,535-parameter limit.
     const CHUNK: usize = 2_000;
     let mut tx = pool.begin().await?;
     // The Russian each entry has now, to tell afterwards which the import changed.
@@ -580,11 +606,17 @@ pub async fn store(
                 .enumerate()
                 .map(move |(ord, l)| (st.story_id.as_str(), ord, l, true))
         }))
+        .chain(tm_only.iter().flat_map(|st| {
+            st.lines
+                .iter()
+                .enumerate()
+                .map(move |(ord, l)| (st.story_id.as_str(), ord, l, false))
+        }))
         .collect();
     for chunk in rows.chunks(CHUNK) {
         let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             "INSERT INTO translators.story_lines (server, story_id, line, part, ord, kind, speaker_en, speaker_ru, en, \
-             ru_game, ru_game_source, ru_game_match, plugin_role, ru_dict, speaker_cn, cn, sova, ai, arktr_match, edit_key, speaker_gender, artem, cn_only) ",
+             ru_game, ru_game_source, ru_game_match, plugin_role, ru_dict, speaker_cn, cn, sova, ai, arktr_match, edit_key, speaker_gender, artem, cn_only, tm_key, ru_old) ",
         );
         qb.push_values(chunk, |mut b, (id, ord, l, only)| {
             b.push_bind(server)
@@ -609,7 +641,9 @@ pub async fn store(
                 .push_bind(&l.edit_key)
                 .push_bind(l.speaker_gender.map(String::from))
                 .push_bind(&l.artem)
-                .push_bind(*only);
+                .push_bind(*only)
+                .push_bind(&l.tm_key)
+                .push_bind(&l.ru_old);
         });
         // Two texts on one line and part would be a parser change; keep the first.
         qb.push(" ON CONFLICT (server, story_id, line, part) DO NOTHING");
@@ -680,6 +714,24 @@ pub async fn store(
         .bind(&st.name_ru)
         .bind(&st.avg_tag)
         .bind(&st.code)
+        .bind(st.sort)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("DELETE FROM translators.tm_only_stories")
+        .execute(&mut *tx)
+        .await?;
+    for st in tm_only {
+        sqlx::query(
+            "INSERT INTO translators.tm_only_stories (story_id, path, group_id, group_en, group_ru, name, sort)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(&st.story_id)
+        .bind(&st.path)
+        .bind(&st.group_id)
+        .bind(&st.group_en)
+        .bind(&st.group_ru)
+        .bind(&st.name)
         .bind(st.sort)
         .execute(&mut *tx)
         .await?;

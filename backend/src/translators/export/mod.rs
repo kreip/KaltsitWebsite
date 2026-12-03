@@ -217,13 +217,15 @@ pub fn for_plugin(role: Option<&str>) -> bool {
 
 /// The entries of a mode, by key.
 pub async fn rows(pool: &PgPool, review: bool) -> Result<Vec<Row>, sqlx::Error> {
-    // The game's Russian and the plugin's role: from a story line, else from the list of every text.
+    // The pack's Russian and the plugin's role: from a story line, else from the list of every text.
+    // The export still writes the pack's dictionaries: where the textmap gave the game's Russian, the
+    // dictionaries hold the old pack's (`ru_old`) — the text an approval is compared with.
     let first_line = "LEFT JOIN LATERAL (
              SELECT y.ru_game, y.plugin_role FROM (
-                 (SELECT s.ru_game, s.plugin_role, 0 AS o FROM translators.story_lines s
+                 (SELECT CASE WHEN s.tm_key IS NULL THEN s.ru_game ELSE s.ru_old END AS ru_game, s.plugin_role, 0 AS o FROM translators.story_lines s
                   WHERE s.server = $1 AND s.edit_key = x.edit_key LIMIT 1)
                  UNION ALL
-                 (SELECT t.ru, t.plugin_role, 1 FROM translators.texts t
+                 (SELECT CASE WHEN t.tm_entries = 0 THEN t.ru ELSE t.ru_old END, t.plugin_role, 1 FROM translators.texts t
                   WHERE t.server = $1 AND t.edit_key = x.edit_key)
              ) y ORDER BY y.o LIMIT 1) k ON TRUE";
     if review {
@@ -269,7 +271,7 @@ pub async fn rows(pool: &PgPool, review: bool) -> Result<Vec<Row>, sqlx::Error> 
 /// approver) or the others (`review`, with the author).
 pub async fn context_rows(pool: &PgPool, review: bool) -> Result<Vec<ContextRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT p.edit_key, p.line, p.part, p.story_id, s.ord, s.en, s.ru_game, p.text,
+        "SELECT p.edit_key, p.line, p.part, p.story_id, s.ord, s.en, CASE WHEN s.tm_key IS NULL THEN s.ru_game ELSE s.ru_old END AS ru_game, p.text,
                 CASE WHEN $2 THEN COALESCE(NULLIF(u.nickname, ''), u.uid)
                      ELSE COALESCE(NULLIF(v.nickname, ''), v.uid, '') END AS author,
                 p.approved_at IS NOT NULL AS approved
@@ -313,7 +315,7 @@ pub async fn only_here_rows(pool: &PgPool) -> Result<Vec<OnlyHereRow>, sqlx::Err
     sqlx::query_as(
         "SELECT p.edit_key, p.game_section AS section, p.game_object AS object_id,
                 p.game_object_en AS object_en, p.game_field AS field, COALESCE(p.game_idx, 0)::smallint AS idx,
-                t.en, t.ru AS ru_game, p.text,
+                t.en, CASE WHEN t.tm_entries = 0 THEN t.ru ELSE t.ru_old END AS ru_game, p.text,
                 COALESCE(NULLIF(u.nickname, ''), u.uid) AS author,
                 COALESCE(NULLIF(v.nickname, ''), v.uid) AS approved_by
          FROM translators.proposals p
@@ -356,7 +358,9 @@ pub fn only_here_place(r: &OnlyHereRow) -> String {
 /// Every story line holding one of the keys.
 pub async fn places(pool: &PgPool, keys: &[String]) -> Result<Vec<Place>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT edit_key, story_id, line, part, en, ru_game FROM translators.story_lines
+        "SELECT edit_key, story_id, line, part, en,
+                CASE WHEN tm_key IS NULL THEN ru_game ELSE ru_old END AS ru_game
+         FROM translators.story_lines
          WHERE server = $1 AND edit_key = ANY($2) ORDER BY story_id, ord",
     )
     .bind(SERVER)

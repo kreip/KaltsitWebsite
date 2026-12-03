@@ -14,6 +14,7 @@
 //! - `story:speaker:<hash>` — a speaker's name;
 //! - `<table>:<path…>` — a text of a table of the game data.
 
+pub mod apply;
 pub mod upload;
 
 use std::path::{Path, PathBuf};
