@@ -93,7 +93,8 @@ pub struct TextmapSummary {
     pub texts_differ: usize,
     pub places_with_key: usize,
     pub places_added: usize,
-    /// Places of a dictionary file («Интерфейс и прочее» by file) replaced by the textmap's keys.
+    /// Places of a dictionary file («Интерфейс и прочее» by file) replaced by the textmap's keys,
+    /// or dropped as twins of a keyed place (the same string with other spacing).
     pub places_replaced: usize,
     /// Speakers' names with a translation in the textmap.
     pub speakers_with_ru: usize,
@@ -135,6 +136,14 @@ struct Index {
     by_en: HashMap<String, Vec<usize>>,
     /// A speaker's English name → the textmap's Russian.
     speaker_ru: HashMap<String, String>,
+    /// Every table entry's table and English with spaces collapsed (`spaced`).
+    spaced: HashSet<(String, String)>,
+}
+
+/// The English with every run of spaces and breaks one space, trimmed: a
+/// table's string the dictionary holds with a trailing break or a double space.
+fn spaced(en: &str) -> String {
+    en.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn index(entries: &[Entry]) -> Index {
@@ -143,6 +152,7 @@ fn index(entries: &[Entry]) -> Index {
         by_path: HashMap::new(),
         by_en: HashMap::new(),
         speaker_ru: HashMap::new(),
+        spaced: HashSet::new(),
     };
     for (i, e) in entries.iter().enumerate() {
         match super::address(&e.key) {
@@ -161,7 +171,8 @@ fn index(entries: &[Entry]) -> Index {
                 }
                 ix.by_en.entry(e.en.clone()).or_default().push(i);
             }
-            Some(Address::Table { .. }) => {
+            Some(Address::Table { table, .. }) => {
+                ix.spaced.insert((table.to_owned(), spaced(&e.en)));
                 ix.by_en.entry(e.en.clone()).or_default().push(i);
             }
             None => {}
@@ -513,6 +524,24 @@ pub fn apply(
         let story = story_ru.get(row.edit_key.as_str());
         if cands.is_empty() && story.is_none() {
             s.texts_without_tm += 1;
+            // A table's string the textmap holds with other spacing (`'Claimed\n'`):
+            // the entry is another text's place already, this one is its twin.
+            let en = spaced(&row.en);
+            for &pi in places_of
+                .get(&row.edit_key)
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+            {
+                let p = &texts.places[pi];
+                if p.section == OTHER
+                    && p.field == "text"
+                    && ix.spaced.contains(&(p.object_id.clone(), en.clone()))
+                {
+                    drop_place[pi] = true;
+                    row.places = row.places.saturating_sub(1);
+                    s.places_replaced += 1;
+                }
+            }
             continue;
         }
         let (ru, variants) = majority(
@@ -677,6 +706,12 @@ mod tests {
         assert_eq!(n, 0);
         let (ru, _) = majority([Some("А"), Some("Б")].into_iter());
         assert_eq!(ru.as_deref(), Some("А"));
+    }
+
+    #[test]
+    fn spacing_collapsed() {
+        assert_eq!(spaced("Claimed\n"), "Claimed");
+        assert_eq!(spaced(" Cleared  at\n\nnoon "), "Cleared at noon");
     }
 
     #[test]
