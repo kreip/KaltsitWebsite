@@ -144,6 +144,8 @@ struct Index {
     story: HashMap<(String, u32, i16), usize>,
     /// A story's every entry (line-keyed and numbered), in the file's order.
     by_path: HashMap<String, Vec<usize>>,
+    /// A choice's options by `(path, line)`, in the file's order.
+    choices: HashMap<(String, u32), Vec<usize>>,
     /// Table and speaker entries by English.
     by_en: HashMap<String, Vec<usize>>,
     /// A speaker's English name → the textmap's Russian.
@@ -175,6 +177,7 @@ fn index(entries: &[Entry]) -> Index {
     let mut ix = Index {
         story: HashMap::new(),
         by_path: HashMap::new(),
+        choices: HashMap::new(),
         by_en: HashMap::new(),
         speaker_ru: HashMap::new(),
         spaced: HashSet::new(),
@@ -182,8 +185,17 @@ fn index(entries: &[Entry]) -> Index {
     for (i, e) in entries.iter().enumerate() {
         match super::address(&e.key) {
             Some(Address::Story {
-                path, line, part, ..
+                path,
+                line,
+                part,
+                kind,
             }) => {
+                if kind == StoryKind::Choice {
+                    ix.choices
+                        .entry((path.to_owned(), line))
+                        .or_default()
+                        .push(i);
+                }
                 ix.story.insert((path.to_owned(), line, part), i);
                 ix.by_path.entry(path.to_owned()).or_default().push(i);
             }
@@ -204,6 +216,33 @@ fn index(entries: &[Entry]) -> Index {
         }
     }
     ix
+}
+
+/// A choice's option's entry: the one of its line with its English (spacing aside), else,
+/// when the line has as many entries as the site has options, the one at its position.
+fn option_entry(
+    ix: &Index,
+    entries: &[Entry],
+    used: &[bool],
+    path: &str,
+    l: &Line,
+    options: usize,
+) -> Option<usize> {
+    let list = ix.choices.get(&(path.to_owned(), l.line))?;
+    let en = spaced(&l.en);
+    if let Some(&i) = list
+        .iter()
+        .find(|&&i| !used[i] && spaced(&entries[i].en) == en)
+    {
+        return Some(i);
+    }
+    if list.len() != options {
+        return None;
+    }
+    ix.story
+        .get(&(path.to_owned(), l.line, l.part))
+        .copied()
+        .filter(|&i| !used[i])
 }
 
 /// The textmap's Russian over a line built from a script: the old pack's moves to `ru_old`.
@@ -392,10 +431,21 @@ pub fn apply(
             continue;
         };
         site_paths.insert(txt.as_str());
+        // A choice's options: the site's script may hold one the textmap lacks
+        // («...» first), so an option takes the entry of its line with its English.
+        let mut options: HashMap<u32, usize> = HashMap::new();
+        for l in lines.iter().filter(|l| l.kind == "option") {
+            *options.entry(l.line).or_default() += 1;
+        }
         for l in lines.iter_mut() {
             s.story_lines += 1;
-            match ix.story.get(&(txt.clone(), l.line, l.part)) {
-                Some(&i) => {
+            let found = if l.kind == "option" {
+                option_entry(&ix, entries, &used, txt, l, options[&l.line])
+            } else {
+                ix.story.get(&(txt.clone(), l.line, l.part)).copied()
+            };
+            match found {
+                Some(i) => {
                     used[i] = true;
                     lay_over(l, &entries[i], &ix.speaker_ru);
                     s.story_lines_with_key += 1;
