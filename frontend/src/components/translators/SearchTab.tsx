@@ -231,6 +231,7 @@ function Results({ rows, edits, me, find, showVariants, showDiff, showCn, t }: I
                                         find={find}
                                         here={gameHere(r)}
                                         expanded={open}
+                                        outside={r.hit.at.length === 0 && !r.line.ruGame}
                                         t={t}
                                     />
                                 </Folded>

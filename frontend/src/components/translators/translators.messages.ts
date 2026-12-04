@@ -2920,6 +2920,10 @@ export const messages = {
         text: "{name} · machine translation",
         description: "Label of a translator's variant that is the machine's too (the same text): one block for both.",
     },
+    "ru.outsideTextmap": {
+        text: "not carried to the game by the textmap",
+        description: "Beside an old pack's text tied to no place («Без привязки») when a textmap is in use: the game no longer reads it, so nothing is proposed for it.",
+    },
     "system.checked": {
         text: "checked (by the system)",
         description: "Beside a line with no letter («.....», «—», a number): nothing to translate, it counts as checked.",

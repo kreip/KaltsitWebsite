@@ -753,6 +753,7 @@
     "replace.pickByHand": "Создать предложение с вписанным текстом",
     "replace.writeByHand": "Каким станет текст",
     "hints.translatorAndAi": "{name} · машинный перевод",
+    "ru.outsideTextmap": "в игру через textmap не попадёт",
     "system.checked": "проверено (системой)",
     "oldPack.button": "Утвердить старый пак…",
     "oldPack.title": "{count, plural, one {# строка} few {# строки} many {# строк} other {# строки}}: в textmap перевода нет, в старом паке есть",

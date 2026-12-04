@@ -267,6 +267,8 @@ export interface IRuCellProps {
     here?: GameHere | null;
     /** The row is opened (a click on it): everything with its buttons in sight. Folded, only the text it stands with and what is wrong. */
     expanded?: boolean;
+    /** A text of the old pack's dictionaries tied to no place («Без привязки»): the textmap does not carry it to the game, nothing to propose. */
+    outside?: boolean;
     t: T;
 }
 
@@ -297,7 +299,9 @@ export function oldText(line: TranslatorLine): string | null {
     return line.ruGame ? null : (line.ruOld ?? null);
 }
 
-export function RuCell(props: IRuCellProps): React.ReactElement {
+export function RuCell(given: IRuCellProps): React.ReactElement {
+    // Outside the textmap: shown, but not editable.
+    const props = given.outside ? { ...given, line: { ...given.line, editable: false } } : given;
     const gameOnly = useContext(GameOnly);
     const all = useContext(OpenAll);
     // Only as in the game: the game's text, nothing else.
@@ -313,13 +317,13 @@ export function RuCell(props: IRuCellProps): React.ReactElement {
     );
 }
 
-/** A line with no letter («.....», «...?», «—», a number): nothing to translate, checked by the system. */
-function SystemChecked({ t }: { t: T }): React.ReactElement {
-    return <span className="ms-2 text-subtle-foreground text-xs">{t("system.checked")}</span>;
+/** A line with no letter («.....», «...?», «—», a number): nothing to translate, checked by the system; or a text the textmap does not carry to the game. */
+function SystemChecked({ outside = false, t }: { outside?: boolean; t: T }): React.ReactElement {
+    return <span className="ms-2 text-subtle-foreground text-xs">{outside ? t("ru.outsideTextmap") : t("system.checked")}</span>;
 }
 
 /** A folded row: the text it stands with (the approved one, else the game's) and what is wrong with it, nothing else. */
-function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, here = null, t }: IRuCellProps): React.ReactElement {
+function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, here = null, outside = false, t }: IRuCellProps): React.ReactElement {
     const settled = settledText(edits, place, here);
     const check = analysis.checks.get(settled ? settled.variant : "game");
     const text = settled?.text ?? line.ruGame;
@@ -330,7 +334,7 @@ function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, her
             <div>
                 {text ? <StoryText text={text} nickname={nickname} quotes={quotesAt(edits, place)} find={settled ? null : find} /> : <span className="text-subtle-foreground">{missingWord(line, t)}</span>}
                 {check ? <Marks check={check} recommended={false} skipGlossary t={t} /> : null}
-                {line.editable ? null : <SystemChecked t={t} />}
+                {line.editable ? null : <SystemChecked outside={outside} t={t} />}
             </div>
             {old ? <InlineVariant tone={TONE.dict} label={t("hints.old")} text={old} nickname={nickname} marks={oldCheck ? <Marks check={oldCheck} recommended={false} t={t} /> : null} /> : null}
             <Terms terms={line.terms} onlyMissing t={t} />
@@ -338,7 +342,7 @@ function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, her
     );
 }
 
-function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, edits, outdated, me, editor, onEditor, find = null, here = null, t }: IRuCellProps): React.ReactElement {
+function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, edits, outdated, me, editor, onEditor, find = null, here = null, outside = false, t }: IRuCellProps): React.ReactElement {
     const f = useFormatters();
     const locale = useLocale();
     const [history, setHistory] = useState(false);
@@ -422,7 +426,7 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
                         {shown ? null : actions}
                         {line.ruGame ? <StoryText text={line.ruGame} nickname={nickname} quotes={quotes} find={find} /> : <span className="text-subtle-foreground">{missingWord(line, t)}</span>}
                         {marks("game", true)}
-                        {line.editable ? null : <SystemChecked t={t} />}
+                        {line.editable ? null : <SystemChecked outside={outside} t={t} />}
                         {line.ruGame && line.editable && (edits?.gameAgreements.length ?? 0) > 0 ? <AgreeButton place={place} variant="game" people={edits?.gameAgreements ?? []} me={me} t={t} /> : null}
                     </div>
                     {shown ? actions : null}
