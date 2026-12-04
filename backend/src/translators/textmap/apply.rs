@@ -28,7 +28,7 @@ use super::{Address, Entry, StoryKind, key_kind};
 use crate::translators::import::StoryLines;
 use crate::translators::import::lines::{Line, Matcher};
 use crate::translators::texts::gamedata::{OTHER, STORY};
-use crate::translators::texts::levels;
+use crate::translators::texts::{NAME_BY_CODE, levels};
 use crate::translators::texts::{TextPlace, TextRow, Texts};
 
 /// The field of a place named by a textmap key alone (`object_id` the table, `note` the rest of the key).
@@ -105,8 +105,11 @@ pub struct TextmapSummary {
     /// A skill level's dictionary entry (its numbers put in) is no place with a textmap: the
     /// game reads the description's template at every level.
     pub level_places_dropped: usize,
-    /// Of their texts, gone from the list (no textmap entry has that English).
+    /// Of their texts (and the codes'), gone from the list (no textmap entry has that English).
     pub level_texts_dropped: usize,
+    /// An operator's name the old pack keyed by its code (`char_002_amiya=Амия`): the
+    /// game reads names from the textmap, the code is no text (hidden like pictures' names).
+    pub codes_dropped: usize,
     /// A skill's level entries written with the place of another level of the
     /// same English (`tm_twins`), not places of their own.
     pub level_twins: usize,
@@ -511,12 +514,22 @@ pub fn apply(
     // A skill level's dictionary entry (its numbers put in): the game reads
     // the description's template at every level, the card shows the levels
     // from its Russian. Its text goes too, unless the textmap has that English.
+    // An operator's code the old pack translated (`char_002_amiya`): no text of the game either.
     let mut level_places: HashMap<String, u32> = HashMap::new();
-    for p in texts.places.iter().filter(|p| p.field == levels::FIELD) {
+    let mut codes = 0usize;
+    for p in texts
+        .places
+        .iter()
+        .filter(|p| p.field == levels::FIELD || p.field == NAME_BY_CODE)
+    {
         *level_places.entry(p.edit_key.clone()).or_default() += 1;
+        codes += usize::from(p.field == NAME_BY_CODE);
     }
-    texts.places.retain(|p| p.field != levels::FIELD);
-    s.level_places_dropped = level_places.values().map(|&n| n as usize).sum();
+    texts
+        .places
+        .retain(|p| p.field != levels::FIELD && p.field != NAME_BY_CODE);
+    s.level_places_dropped = level_places.values().map(|&n| n as usize).sum::<usize>() - codes;
+    s.codes_dropped = codes;
     let placed: HashSet<&str> = texts.places.iter().map(|p| p.edit_key.as_str()).collect();
     let gone: HashSet<String> = level_places
         .keys()
@@ -526,7 +539,7 @@ pub fn apply(
     let rows_before = texts.rows.len();
     texts.rows.retain(|r| {
         !gone.contains(&r.edit_key)
-            || ix.by_en.contains_key(&r.en)
+            || ix.by_en.contains_key(&r.edit_key)
             || story_ru.contains_key(r.edit_key.as_str())
     });
     s.level_texts_dropped = rows_before - texts.rows.len();
