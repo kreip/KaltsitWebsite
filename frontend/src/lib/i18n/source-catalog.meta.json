@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-03T22:25:47.900Z",
+    "generatedAt": "2026-12-04T16:50:12.995Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -56733,20 +56733,13 @@
             "placeholders": []
         },
         {
-            "key": "translators.export.after",
+            "key": "translators.export.alternatives",
             "namespace": "translators",
-            "source_text": "Loaded after ours (they win on the same key): {files}",
-            "description": "Export report: files that override ours.",
+            "source_text": "Places with several proposals (the most agreed taken): {count}",
+            "description": "Export report, review mode: places with more than one proposal.",
             "placeholders": [
-                "files"
+                "count"
             ]
-        },
-        {
-            "key": "translators.export.afterNone",
-            "namespace": "translators",
-            "source_text": "No file loads after ours: it wins.",
-            "description": "Export report: nothing overrides ours.",
-            "placeholders": []
         },
         {
             "key": "translators.export.archive",
@@ -56765,6 +56758,17 @@
             "placeholders": []
         },
         {
+            "key": "translators.export.file",
+            "namespace": "translators",
+            "source_text": "{name} · {size} MB · built in {seconds} s",
+            "description": "Export report: the JSON written, its size in megabytes and how long the build took.",
+            "placeholders": [
+                "name",
+                "seconds",
+                "size"
+            ]
+        },
+        {
             "key": "translators.export.files",
             "namespace": "translators",
             "source_text": "Files",
@@ -56772,52 +56776,17 @@
             "placeholders": []
         },
         {
-            "key": "translators.export.format",
-            "namespace": "translators",
-            "source_text": "Format",
-            "description": "Label of the export format choice.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.export.format.file",
-            "namespace": "translators",
-            "source_text": "One file 00_translators.txt — to check at home",
-            "description": "Export format: a separate dictionary file.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.export.format.fileHint",
-            "namespace": "translators",
-            "source_text": "Drop it into the game and press Alt+R.",
-            "description": "Hint under the to-check-at-home export format.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.export.format.patch",
-            "namespace": "translators",
-            "source_text": "Corrected copies of 11_ui, 12_story, 13_names (main)",
-            "description": "Export format: the pack's files with the changed values.",
-            "placeholders": []
-        },
-        {
-            "key": "translators.export.format.patchHint",
-            "namespace": "translators",
-            "source_text": "The pack's files with the approved edits, changed ones only.",
-            "description": "Hint under the main export format.",
-            "placeholders": []
-        },
-        {
             "key": "translators.export.howTo",
             "namespace": "translators",
-            "source_text": "Put the file in BepInEx\\Translation\\ru\\Text and press Alt+R in the game.",
-            "description": "Hint in the export dialog: how to try an exported dictionary file in the game. Keep the folder path and the key as they are.",
+            "source_text": "Give the archive to the pack's maintainer: textmap.json is the textmap with our translations, report.txt lists every change. To check: upload textmap.json on the Admin tab and run the import — nothing on the site should change, the approved text becomes the game's.",
+            "description": "Hint in the export dialog: what to do with the archive and how to check it. Keep «Admin» as the tab is called.",
             "placeholders": []
         },
         {
-            "key": "translators.export.howToPatch",
+            "key": "translators.export.inArchive",
             "namespace": "translators",
-            "source_text": "Put the files into BepInEx\\Translation\\ru\\Text, replacing the old ones (14_new.txt holds the new lines), and press Alt+R in the game.",
-            "description": "Hint in the export dialog for the main format.",
+            "source_text": "in the archive",
+            "description": "Instead of a download link beside the textmap JSON in the export's file list: it downloads with the archive only (hundreds of MB).",
             "placeholders": []
         },
         {
@@ -56826,6 +56795,15 @@
             "source_text": "Couldn't prepare the export.",
             "description": "Load failure of the export.",
             "placeholders": []
+        },
+        {
+            "key": "translators.export.missing",
+            "namespace": "translators",
+            "source_text": "Not exported — the textmap has no such place: {count} (listed in report.txt)",
+            "description": "Export report: decided places with no textmap entry (choices, stickers, stories the textmap lacks), so not written.",
+            "placeholders": [
+                "count"
+            ]
         },
         {
             "key": "translators.export.mode",
@@ -56856,29 +56834,11 @@
             "placeholders": []
         },
         {
-            "key": "translators.export.onlyHere",
-            "namespace": "translators",
-            "source_text": "Separate translation asked for one place outside the story (only_here.tsv): {count}",
-            "description": "Line of the export's summary: rows of only_here.tsv, for the pack's maintainer to decide.",
-            "placeholders": [
-                "count"
-            ]
-        },
-        {
             "key": "translators.export.open",
             "namespace": "translators",
             "source_text": "Export…",
-            "description": "Button in My edits opening the export to the XUnity dictionaries.",
+            "description": "Button in My edits opening the export of the textmap.",
             "placeholders": []
-        },
-        {
-            "key": "translators.export.plugin",
-            "namespace": "translators",
-            "source_text": "RichTextFix plugin strings (plugin_strings.tsv): {count}",
-            "description": "Export report: plugin lines.",
-            "placeholders": [
-                "count"
-            ]
         },
         {
             "key": "translators.export.run",
@@ -56888,36 +56848,35 @@
             "placeholders": []
         },
         {
-            "key": "translators.export.skipped",
+            "key": "translators.export.same",
             "namespace": "translators",
-            "source_text": "Left out (XUnity cannot read them): {count}",
-            "description": "Export report: unwritable keys.",
+            "source_text": "Already as in the textmap (not changed): {count}",
+            "description": "Export report: decided places whose text the textmap holds already (approvals «as in the game» too).",
             "placeholders": [
-                "count"
-            ]
-        },
-        {
-            "key": "translators.export.story",
-            "namespace": "translators",
-            "source_text": "Story lines for the bundles (story_lines.tsv): {count}, of them for one place: {context}",
-            "description": "Export report: rows of story_lines.tsv and how many are one-place proposals.",
-            "placeholders": [
-                "context",
                 "count"
             ]
         },
         {
             "key": "translators.export.title",
             "namespace": "translators",
-            "source_text": "Export to the XUnity dictionaries",
-            "description": "Heading of the export dialog.",
+            "source_text": "Export the textmap",
+            "description": "Heading of the export dialog: the export is Kolooo's textmap JSON with the decided translations put in.",
             "placeholders": []
+        },
+        {
+            "key": "translators.export.unchanged",
+            "namespace": "translators",
+            "source_text": "Nothing changed: the file is byte for byte the uploaded textmap ({source}).",
+            "description": "Export report when the export equals the uploaded textmap (same sha256).",
+            "placeholders": [
+                "source"
+            ]
         },
         {
             "key": "translators.export.written",
             "namespace": "translators",
-            "source_text": "Lines changed in the dictionaries: {count}",
-            "description": "Export report: lines written.",
+            "source_text": "Entries changed in the textmap: {count}",
+            "description": "Export report: entries whose translation the export changed.",
             "placeholders": [
                 "count"
             ]
@@ -58493,12 +58452,10 @@
         {
             "key": "translators.release.done",
             "namespace": "translators",
-            "source_text": "Marked in {version}: dictionary {dictionary}, plugin {plugin}, tied to a place {context}.",
-            "description": "After marking a release: how many entries of each kind.",
+            "source_text": "Marked in {version}: {count} entries.",
+            "description": "After marking a release: how many approved entries were marked as gone out.",
             "placeholders": [
-                "context",
-                "dictionary",
-                "plugin",
+                "count",
                 "version"
             ]
         },
@@ -59066,6 +59023,43 @@
             "source_text": "device",
             "description": "Under an object's name in the operator picker of the Game sections tab: the object is a deployable device or a stage element, not an operator.",
             "placeholders": []
+        },
+        {
+            "key": "translators.sections.levelFrom.approved",
+            "namespace": "translators",
+            "source_text": "approved text",
+            "description": "Under a level's name: its Russian is the description's approved text.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.sections.levelFrom.game",
+            "namespace": "translators",
+            "source_text": "in the game",
+            "description": "Under a level's name: its Russian is the game's text of the description.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.sections.levelFrom.old",
+            "namespace": "translators",
+            "source_text": "old pack",
+            "description": "Under a level's name: its Russian is the old pack's text of the description.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.sections.levelFrom.proposal",
+            "namespace": "translators",
+            "source_text": "proposal",
+            "description": "Under a level's name: its Russian is the description's most agreed proposal.",
+            "placeholders": []
+        },
+        {
+            "key": "translators.sections.levelPreview",
+            "namespace": "translators",
+            "source_text": "How it reads at each level ({count})",
+            "description": "Fold under a skill's description on the operator's card: the description's Russian with each level's numbers put in, shown only (a level is no place of its own).",
+            "placeholders": [
+                "count"
+            ]
         },
         {
             "key": "translators.sections.levels",

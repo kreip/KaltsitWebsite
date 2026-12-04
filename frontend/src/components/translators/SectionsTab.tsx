@@ -29,6 +29,7 @@ import { useFormatters, useLocale, useT } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
 import { objectLinesQueryOptions, objectsQueryOptions, textSummaryQueryOptions, translatorsMeQueryOptions } from "#/lib/translators/api";
 import { cn } from "#/lib/utils";
+import type { KeyEdits } from "#/types/generated/KeyEdits";
 import type { ObjectLine } from "#/types/generated/ObjectLine";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
 import { ApproveMatching } from "./ApproveMatching";
@@ -38,6 +39,7 @@ import { Hint } from "./Hint";
 import { type EditorState, isLead, StatusDot } from "./LineEdits";
 import { analyse, CnCell, filterWord, missingTermsEn, PROSE, problemOptions, RuCell, Speaker } from "./LinesTable";
 import { Folded, isLong, useUnfolded } from "./LongText";
+import { atLevel } from "./levels";
 import { NextUnchecked, TextCounts } from "./Overview";
 import { OpenAll, RowToggle, useOpenRows } from "./openRows";
 import { type ISearchState, SearchTab } from "./SearchTab";
@@ -125,6 +127,16 @@ interface ICardProps {
     t: T;
 }
 
+/** What a level shows of its description: the approved text, else the most agreed proposal, else the game's (or the old pack's) Russian. */
+function levelSource(r: ObjectLine, edits: KeyEdits | undefined): { kind: "approved" | "proposal" | "game" | "old"; text: string } | null {
+    if (edits?.approval) return { kind: "approved", text: edits.approval.text };
+    const p = edits?.proposals.find((x) => !x.context);
+    if (p) return { kind: "proposal", text: p.text };
+    if (r.line.ruGame) return { kind: "game", text: r.line.ruGame };
+    if (r.line.ruOld) return { kind: "old", text: r.line.ruOld };
+    return null;
+}
+
 function rowId(r: ObjectLine): string {
     return `${r.field}.${r.idx}.${r.line.editKey}`;
 }
@@ -135,6 +147,7 @@ function Card({ section, item, me, showVariants, showDiff, showCn, t }: ICardPro
     const query = useQuery(objectLinesQueryOptions(section, item.id));
     const rows = query.data?.rows ?? [];
     const edits = query.data?.edits ?? [];
+    const levelValues = query.data?.levels ?? [];
     const byKey = useMemo(() => new Map(edits.map((e) => [e.editKey, e])), [edits]);
     const rule: RecommendRule = me.recommendRule === "A" ? "A" : "B";
     const analyses = useMemo(() => rows.map((r) => analyse(r.line, byKey.get(r.line.editKey), r.place, null, rule, { section, objectId: r.objectId, objectEn: item.en, field: r.field, idx: r.idx })), [rows, byKey, rule, section, item.en]);
@@ -175,7 +188,7 @@ function Card({ section, item, me, showVariants, showDiff, showCn, t }: ICardPro
     useScrollToRow(Boolean(query.data) && (!namedLevels || levelsOpen.has(namedLevels)), named ? `n-${namedAt + 1}` : undefined);
     // The rows in the card's order; a skill's level entries after its description, behind a fold.
     const order = useMemo(() => {
-        const out: ({ kind: "row"; i: number } | { kind: "levels"; idx: number; count: number })[] = [];
+        const out: ({ kind: "row"; i: number } | { kind: "levels"; idx: number; count: number } | { kind: "preview"; idx: number; count: number } | { kind: "level"; idx: number; at: number })[] = [];
         const levels = new Map<number, number[]>();
         rows.forEach((r, i) => {
             if (r.field === LEVEL_FIELD) levels.set(r.idx, [...(levels.get(r.idx) ?? []), i]);
@@ -192,11 +205,18 @@ function Card({ section, item, me, showVariants, showDiff, showCn, t }: ICardPro
                 out.push({ kind: "levels", idx: r.idx, count: list.length });
                 if (levelsOpen.has(String(r.idx))) for (const j of list) out.push({ kind: "row", i: j });
             }
+            // With a textmap a level is no place: how the description reads at each level, shown only.
+            const shown = levelValues.flatMap((l, at) => (l.idx === r.idx ? [at] : []));
+            if (last && !list && shown.length > 0 && !placed.has(r.idx)) {
+                placed.add(r.idx);
+                out.push({ kind: "preview", idx: r.idx, count: shown.length });
+                if (levelsOpen.has(String(r.idx))) for (const at of shown) out.push({ kind: "level", idx: r.idx, at });
+            }
         });
         // Level entries of a skill without a description row: listed where they are.
         for (const [idx, list] of levels) if (!placed.has(idx)) for (const j of list) out.push({ kind: "row", i: j });
         return out;
-    }, [rows, levelsOpen]);
+    }, [rows, levelsOpen, levelValues]);
     const storyOf = useStoryNames();
     const filterId = useId();
     const [filter, setFilter] = useState<CardFilter>("all");
@@ -262,6 +282,40 @@ function Card({ section, item, me, showVariants, showDiff, showCn, t }: ICardPro
                         </TableRow>
                     ) : null}
                     {order.map((entry) => {
+                        if (entry.kind === "preview") {
+                            const open = levelsOpen.has(String(entry.idx));
+                            return (
+                                <TableRow key={`preview-${entry.idx}`} className="bg-muted/30 hover:bg-muted/30">
+                                    <TableCell className="py-1" />
+                                    <TableCell colSpan={columns} className="py-1">
+                                        <Button variant="link" size="xs" className="h-auto px-0 text-xs" aria-expanded={open} onClick={() => levelsOpen.toggle(String(entry.idx))}>
+                                            {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                                            {t("sections.levelPreview", { count: entry.count })}
+                                        </Button>
+                                    </TableCell>
+                                </TableRow>
+                            );
+                        }
+                        if (entry.kind === "level") {
+                            const level = levelValues[entry.at];
+                            const of = rows.find((r) => r.field === "skill.description" && r.idx === level.idx && r.note.split(",").includes(level.note)) ?? rows.find((r) => r.field === "skill.description" && r.idx === level.idx);
+                            const from = of ? levelSource(of, byKey.get(of.line.editKey)) : null;
+                            return (
+                                <TableRow key={`level-${entry.at}`} className="text-muted-foreground hover:bg-transparent">
+                                    <TableCell className="py-1" />
+                                    <TableCell className={cn(PROSE, "ps-6")}>
+                                        {noteWords(level.note, t)}
+                                        {from ? <span className="block text-subtle-foreground text-xs">{t(`sections.levelFrom.${from.kind}`)}</span> : null}
+                                    </TableCell>
+                                    {speakers ? <TableCell className="py-1" /> : null}
+                                    <TableCell className={PROSE}>{from ? <StoryText text={atLevel(from.text, level.values)} nickname={nickname} /> : null}</TableCell>
+                                    <TableCell className={PROSE}>
+                                        <StoryText text={atLevel(level.description, level.values)} nickname={nickname} />
+                                    </TableCell>
+                                    {showCn ? <TableCell className="py-1" /> : null}
+                                </TableRow>
+                            );
+                        }
                         if (entry.kind === "levels") {
                             // The entries with a skill level's numbers, folded under the skill's description.
                             const open = levelsOpen.has(String(entry.idx));

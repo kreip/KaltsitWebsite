@@ -1294,10 +1294,12 @@ async fn run_export(
             *name = r.clone();
         }
     }
-    let places: std::collections::HashMap<String, String> = decided
+    let mut places: std::collections::HashMap<String, String> = decided
         .iter()
         .map(|d| (d.key.clone(), export::place_words(d, &stories)))
         .collect();
+    // A skill's other levels with the template's English: written with it.
+    let decided = export::with_twins(&state.db, decided, &mut places).await?;
     let by = match me.nickname.clone() {
         Some(n) => n,
         None => {

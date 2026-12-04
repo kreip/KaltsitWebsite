@@ -764,6 +764,8 @@ pub async fn store(
     }
     crate::translators::texts::db::store(&mut tx, server, &texts.rows, &texts.places).await?;
     crate::translators::texts::db::store_tags(&mut tx, server, &texts.tags).await?;
+    crate::translators::texts::db::store_levels(&mut tx, server, &texts.levels, &texts.twins)
+        .await?;
     place_keys(&mut tx, server).await?;
     sqlx::query(
         "INSERT INTO translators.imports (server, started_at, summary) VALUES ($1, $2, $3)",

@@ -193,7 +193,7 @@ pub fn char_votes(commands: &[StoryCommand], votes: &mut HashMap<String, HashMap
 /// The dictionaries and the plugin catalog, indexed for the lookups below.
 pub struct Matcher<'a> {
     dict: &'a Dictionaries,
-    /// Search key -> dictionary key; on a collision the later-loaded file wins.
+    /// Search key -> dictionary key; on a collision the later-loaded file wins, in one file the smaller key.
     by_search: HashMap<String, &'a str>,
     story_role: Option<&'a HashMap<String, String>>,
     ambiguous: Option<&'a HashMap<String, String>>,
@@ -213,10 +213,17 @@ impl<'a> Matcher<'a> {
             if k.is_empty() {
                 continue;
             }
+            // Two entries of one file with one search key: the smaller key, whatever
+            // order the map gives (else an import picks one, the next the other).
+            let wins = |prev: &str| {
+                let (a, b) = (
+                    rank.get(dict.entries[prev].file.as_str()),
+                    rank.get(entry.file.as_str()),
+                );
+                a > b || (a == b && prev <= key.as_str())
+            };
             match by_search.get(&k) {
-                Some(prev)
-                    if rank.get(dict.entries[*prev].file.as_str())
-                        >= rank.get(entry.file.as_str()) => {}
+                Some(prev) if wins(prev) => {}
                 _ => {
                     by_search.insert(k, key.as_str());
                 }

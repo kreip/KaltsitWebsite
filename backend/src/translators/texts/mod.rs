@@ -97,6 +97,12 @@ pub struct Texts {
     pub places: Vec<TextPlace>,
     /// The markup tags the texts use (see [`tags`]).
     pub tags: Vec<tags::GameTag>,
+    /// Every operator's skill levels: with a textmap a level is no place of its
+    /// own, the card shows it from its description's Russian and these numbers.
+    pub levels: Vec<levels::SkillLevel>,
+    /// A textmap key standing for others with the same English (a skill's
+    /// levels): `(the place's key, the other key)`; the export writes both.
+    pub twins: Vec<(String, String)>,
 }
 
 /// What the search looks in: without tags, lower case, ё as е.
@@ -396,7 +402,8 @@ pub fn collect(
     }
     // The rest of the dictionaries: an entry with a skill level's numbers put
     // in goes under the skill's description; the others are tied to nothing known.
-    let linker = levels::Linker::new(levels::skill_levels(excel_dir));
+    let skill_levels = levels::skill_levels(excel_dir);
+    let linker = levels::Linker::new(skill_levels.clone());
     let mut left: Vec<(&String, &super::import::xunity::Entry)> = dict
         .entries
         .iter()
@@ -461,6 +468,8 @@ pub fn collect(
         rows: b.rows,
         places: b.places,
         tags,
+        levels: skill_levels,
+        twins: Vec::new(),
     }
 }
 

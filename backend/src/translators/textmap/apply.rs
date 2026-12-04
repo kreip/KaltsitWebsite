@@ -28,6 +28,7 @@ use super::{Address, Entry, StoryKind, key_kind};
 use crate::translators::import::StoryLines;
 use crate::translators::import::lines::{Line, Matcher};
 use crate::translators::texts::gamedata::{OTHER, STORY};
+use crate::translators::texts::levels;
 use crate::translators::texts::{TextPlace, TextRow, Texts};
 
 /// The field of a place named by a textmap key alone (`object_id` the table, `note` the rest of the key).
@@ -101,6 +102,14 @@ pub struct TextmapSummary {
     /// Story lines and texts the textmap lacks whose old pack's Russian moved to «Старый пак».
     pub lines_old_only: usize,
     pub texts_old_only: usize,
+    /// A skill level's dictionary entry (its numbers put in) is no place with a textmap: the
+    /// game reads the description's template at every level.
+    pub level_places_dropped: usize,
+    /// Of their texts, gone from the list (no textmap entry has that English).
+    pub level_texts_dropped: usize,
+    /// A skill's level entries written with the place of another level of the
+    /// same English (`tm_twins`), not places of their own.
+    pub level_twins: usize,
     /// `note` entries (the names of an interlude's pictures: `bg_black`, `cutin_char_18`): nothing
     /// to translate, so no line and no edit; the export leaves them as they are.
     pub hidden_notes: usize,
@@ -138,6 +147,19 @@ struct Index {
     speaker_ru: HashMap<String, String>,
     /// Every table entry's table and English with spaces collapsed (`spaced`).
     spaced: HashSet<(String, String)>,
+}
+
+/// A skill level's key with the level left out (`skill_table:skchr_x_2:levels:*:description`):
+/// the levels of one skill with one English are one place.
+fn level_group(key: &str) -> Option<String> {
+    let rest = key.strip_prefix("skill_table:")?;
+    let mut parts: Vec<&str> = rest.split(':').collect();
+    let at = parts.iter().position(|p| *p == "levels")? + 1;
+    if !parts.get(at)?.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    parts[at] = "*";
+    Some(format!("skill_table:{}", parts.join(":")))
 }
 
 /// The English with every run of spaces and breaks one space, trimmed: a
@@ -486,6 +508,35 @@ pub fn apply(
             .push(l.ru_game.as_deref());
     }
 
+    // A skill level's dictionary entry (its numbers put in): the game reads
+    // the description's template at every level, the card shows the levels
+    // from its Russian. Its text goes too, unless the textmap has that English.
+    let mut level_places: HashMap<String, u32> = HashMap::new();
+    for p in texts.places.iter().filter(|p| p.field == levels::FIELD) {
+        *level_places.entry(p.edit_key.clone()).or_default() += 1;
+    }
+    texts.places.retain(|p| p.field != levels::FIELD);
+    s.level_places_dropped = level_places.values().map(|&n| n as usize).sum();
+    let placed: HashSet<&str> = texts.places.iter().map(|p| p.edit_key.as_str()).collect();
+    let gone: HashSet<String> = level_places
+        .keys()
+        .filter(|k| !placed.contains(k.as_str()))
+        .cloned()
+        .collect();
+    let rows_before = texts.rows.len();
+    texts.rows.retain(|r| {
+        !gone.contains(&r.edit_key)
+            || ix.by_en.contains_key(&r.en)
+            || story_ru.contains_key(r.edit_key.as_str())
+    });
+    s.level_texts_dropped = rows_before - texts.rows.len();
+    for r in &mut texts.rows {
+        if let Some(n) = level_places.get(&r.edit_key) {
+            r.places = r.places.saturating_sub(*n);
+        }
+    }
+    let mut twins: Vec<(String, String)> = Vec::new();
+
     // The list of every text.
     let mut places_of: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, p) in texts.places.iter().enumerate() {
@@ -569,6 +620,8 @@ pub fn apply(
         }
         // Each game data place: the entry of its record, else the next one.
         let mut left: Vec<usize> = cands.clone();
+        // A skill's levels with this English: the first one's place stands for the others.
+        let mut groups: HashMap<String, String> = HashMap::new();
         let mut places = 0i64;
         for &pi in places_of
             .get(&row.edit_key)
@@ -594,6 +647,9 @@ pub fn apply(
                 .or_else(|| (!left.is_empty()).then_some(0));
             if let Some(k) = pick {
                 let e = &entries[left.remove(k)];
+                if let Some(g) = level_group(&e.key) {
+                    groups.entry(g).or_insert_with(|| e.key.clone());
+                }
                 p.tm_key = Some(e.key.clone());
                 p.ru = e.ru().map(str::to_owned);
                 if p.cn.is_none() && !e.cn.trim().is_empty() {
@@ -605,6 +661,15 @@ pub fn apply(
         // The rest: places of their own, by the key (a speaker's name is at its scenes already).
         for i in left {
             if matches!(super::address(&entries[i].key), Some(Address::Table { .. })) {
+                let key = &entries[i].key;
+                if let Some(g) = level_group(key) {
+                    if let Some(owner) = groups.get(&g) {
+                        twins.push((owner.clone(), key.clone()));
+                        s.level_twins += 1;
+                        continue;
+                    }
+                    groups.insert(g, key.clone());
+                }
                 tm_place(row, &entries[i], &mut new_places);
                 places += 1;
                 s.places_added += 1;
@@ -635,7 +700,7 @@ pub fn apply(
     }
     for (en, list) in fresh {
         let (ru, variants) = majority(list.iter().map(|&i| entries[i].ru()));
-        let row = TextRow {
+        let mut row = TextRow {
             edit_key: en.clone(),
             en,
             ru,
@@ -648,14 +713,26 @@ pub fn apply(
             tm_entries: u32::try_from(list.len()).unwrap_or(u32::MAX),
             tm_variants: variants,
         };
+        let mut groups: HashMap<String, String> = HashMap::new();
+        let mut places = 0u32;
         for &i in &list {
             let e = &entries[i];
             let kind = key_kind(&e.key);
             s.by_kind.entry(kind.to_owned()).or_default().added += 1;
+            if let Some(g) = level_group(&e.key) {
+                if let Some(owner) = groups.get(&g) {
+                    twins.push((owner.clone(), e.key.clone()));
+                    s.level_twins += 1;
+                    continue;
+                }
+                groups.insert(g, e.key.clone());
+            }
             example(&mut s, kind, e);
             tm_place(&row, e, &mut new_places);
             s.places_added += 1;
+            places += 1;
         }
+        row.places = places;
         s.texts_added += 1;
         s.texts_differ += usize::from(variants > 1);
         if row.ru.is_none() {
@@ -686,6 +763,7 @@ pub fn apply(
     let mut keep = drop_place.into_iter();
     texts.places.retain(|_| !keep.next().unwrap_or(false));
     texts.places.extend(new_places);
+    texts.twins = twins;
     Applied {
         tm_only,
         summary: s,
@@ -706,6 +784,19 @@ mod tests {
         assert_eq!(n, 0);
         let (ru, _) = majority([Some("А"), Some("Б")].into_iter());
         assert_eq!(ru.as_deref(), Some("А"));
+    }
+
+    #[test]
+    fn a_levels_group() {
+        assert_eq!(
+            level_group("skill_table:skchr_blkngt_2:levels:7:description").as_deref(),
+            Some("skill_table:skchr_blkngt_2:levels:*:description")
+        );
+        assert_eq!(
+            level_group("skill_table:skchr_blkngt_2:levels:x:name"),
+            None
+        );
+        assert_eq!(level_group("character_table:char_002_amiya:name"), None);
     }
 
     #[test]

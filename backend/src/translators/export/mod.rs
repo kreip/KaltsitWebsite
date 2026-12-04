@@ -217,6 +217,60 @@ pub async fn decisions(pool: &PgPool, review: bool) -> Result<Vec<Decision>, sql
     .await
 }
 
+/// The decisions with the keys written with theirs (`tm_twins`: a skill's other levels with
+/// the template's English), each such key a decision of its own; `places` gets their words
+/// (the place's, with the key's level).
+pub async fn with_twins(
+    pool: &PgPool,
+    decided: Vec<Decision>,
+    places: &mut HashMap<String, String>,
+) -> Result<Vec<Decision>, sqlx::Error> {
+    let keys: Vec<&str> = decided
+        .iter()
+        .filter(|d| d.tm)
+        .map(|d| d.key.as_str())
+        .collect();
+    let twins: Vec<(String, String)> = sqlx::query_as(
+        "SELECT tm_key, twin FROM translators.tm_twins WHERE server = $1 AND tm_key = ANY($2)
+         ORDER BY tm_key, twin",
+    )
+    .bind(SERVER)
+    .bind(&keys)
+    .fetch_all(pool)
+    .await?;
+    let by_key: HashMap<&str, &Decision> = decided.iter().map(|d| (d.key.as_str(), d)).collect();
+    let mut extra = Vec::new();
+    for (key, twin) in twins {
+        let Some(d) = by_key.get(key.as_str()) else {
+            continue;
+        };
+        let words = places.get(&key).cloned().unwrap_or_else(|| key.clone());
+        let level = level_word(&twin);
+        places.insert(twin.clone(), format!("{words} · {level}"));
+        let mut copy = (*d).clone();
+        copy.key = twin;
+        // The game's Russian there is not known: the export compares with the file's own.
+        copy.ru_here = None;
+        extra.push(copy);
+    }
+    let mut out = decided;
+    out.extend(extra);
+    Ok(out)
+}
+
+/// `skill_table:x:levels:6:description` → `уровень 7`.
+fn level_word(key: &str) -> String {
+    let mut parts = key.split(':');
+    while let Some(p) = parts.next() {
+        if p == "levels"
+            && let Some(n) = parts.next().and_then(|n| n.parse::<u32>().ok())
+        {
+            return format!("уровень {}", n + 1);
+        }
+    }
+    key.to_owned()
+}
+
 /// A place in words, for the report: `Сюжет › <история> › реплика 12`,
 /// `Оперативник › Amiya [char_002_amiya] › skill.description 2`,
 /// `Интерфейс и прочее › <таблица> › <остаток ключа>`. `stories` names each story.
@@ -588,6 +642,18 @@ mod tests {
         )
         .unwrap();
         path
+    }
+
+    #[test]
+    fn a_twins_level_in_words() {
+        assert_eq!(
+            level_word("skill_table:skchr_x_2:levels:6:description"),
+            "уровень 7"
+        );
+        assert_eq!(
+            level_word("character_table:x:name"),
+            "character_table:x:name"
+        );
     }
 
     #[test]

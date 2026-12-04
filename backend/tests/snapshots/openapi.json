@@ -29458,6 +29458,35 @@
           "module"
         ]
       },
+      "LevelValues": {
+        "type": "object",
+        "description": "One level of one skill of an operator: its numbers.",
+        "required": [
+          "idx",
+          "note",
+          "description",
+          "values"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "The description's English at this level (the template)."
+          },
+          "idx": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The skill's number at the operator (`ObjectLine.idx` of its description)."
+          },
+          "note": {
+            "type": "string",
+            "description": "`S1`…`S7`, `M1`…`M3`."
+          },
+          "values": {
+            "type": "object",
+            "description": "The level's numbers by name (`cost`, `blkngt_s_2.duration`…)."
+          }
+        }
+      },
       "LevelsApplied": {
         "type": "object",
         "description": "What \"Apply to the levels\" did.",
@@ -31573,7 +31602,8 @@
           "section",
           "object",
           "rows",
-          "edits"
+          "edits",
+          "levels"
         ],
         "properties": {
           "code": {
@@ -31589,6 +31619,13 @@
               "$ref": "#/components/schemas/KeyEdits"
             },
             "description": "What was proposed, approved and said for the rows' entries (by `editKey`)."
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelValues"
+            },
+            "description": "An operator's skill levels: with a textmap the card shows how a description's\nRussian reads at each level from these numbers (a level is no place of its own)."
           },
           "object": {
             "type": "string"

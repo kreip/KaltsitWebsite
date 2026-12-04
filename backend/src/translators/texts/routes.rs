@@ -5,8 +5,8 @@ use axum::extract::{Path, Query, State};
 
 use super::db;
 use super::dto::{
-    GameObject, LevelsApplied, ObjectLine, ObjectLines, ObjectLinesQuery, ObjectsQuery, SearchLine,
-    SearchLines, TextHit, TextQuery, TextSearch,
+    GameObject, LevelValues, LevelsApplied, ObjectLine, ObjectLines, ObjectLinesQuery,
+    ObjectsQuery, SearchLine, SearchLines, TextHit, TextQuery, TextSearch,
 };
 use crate::app::error::ApiError;
 use crate::app::extractors::auth::MaybeAuthUser;
@@ -221,12 +221,25 @@ pub async fn object_lines(
             line,
         })
         .collect();
+    let levels: Vec<LevelValues> = if query.section == super::gamedata::OPERATORS {
+        sqlx::query_as(
+            "SELECT idx, note, description, blackboard AS values FROM translators.level_values
+             WHERE server = $1 AND object_id = $2 ORDER BY idx, ord",
+        )
+        .bind(SERVER)
+        .bind(&query.object)
+        .fetch_all(&state.db)
+        .await?
+    } else {
+        Vec::new()
+    };
     Ok(Json(ObjectLines {
         section: query.section,
         object: query.object,
         code,
         rows,
         edits,
+        levels,
     }))
 }
 

@@ -1740,6 +1740,14 @@ export const messages = {
         text: "level not known",
         description: "A dictionary entry with a skill level's numbers put in, when no level's numbers fit it: «Skill 1 · level not known».",
     },
+    "sections.levelPreview": {
+        text: "How it reads at each level ({count})",
+        description: "Fold under a skill's description on the operator's card: the description's Russian with each level's numbers put in, shown only (a level is no place of its own).",
+    },
+    "sections.levelFrom.approved": { text: "approved text", description: "Under a level's name: its Russian is the description's approved text." },
+    "sections.levelFrom.proposal": { text: "proposal", description: "Under a level's name: its Russian is the description's most agreed proposal." },
+    "sections.levelFrom.game": { text: "in the game", description: "Under a level's name: its Russian is the game's text of the description." },
+    "sections.levelFrom.old": { text: "old pack", description: "Under a level's name: its Russian is the old pack's text of the description." },
     "sections.levels": {
         text: "{count, plural, one {# entry} other {# entries}} with the levels' numbers",
         description: "Fold under a skill's description on the operator's card: the dictionary entries with each level's numbers put in.",

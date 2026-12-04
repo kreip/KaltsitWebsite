@@ -255,6 +255,26 @@ pub struct ObjectLines {
     pub rows: Vec<ObjectLine>,
     /// What was proposed, approved and said for the rows' entries (by `editKey`).
     pub edits: Vec<crate::translators::edits::dto::KeyEdits>,
+    /// An operator's skill levels: with a textmap the card shows how a description's
+    /// Russian reads at each level from these numbers (a level is no place of its own).
+    pub levels: Vec<LevelValues>,
+}
+
+/// One level of one skill of an operator: its numbers.
+#[derive(Debug, Clone, Serialize, TS, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LevelValues {
+    /// The skill's number at the operator (`ObjectLine.idx` of its description).
+    pub idx: i16,
+    /// `S1`…`S7`, `M1`…`M3`.
+    pub note: String,
+    /// The description's English at this level (the template).
+    pub description: String,
+    /// The level's numbers by name (`cost`, `blkngt_s_2.duration`…).
+    #[ts(type = "Record<string, number>")]
+    #[schema(value_type = Object)]
+    pub values: sqlx::types::Json<std::collections::BTreeMap<String, f64>>,
 }
 
 /// How many texts have one problem.

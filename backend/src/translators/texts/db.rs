@@ -104,6 +104,53 @@ fn fold_text(r: &TextRow) -> String {
 }
 
 /// Replace the server's list of markup tags inside the import's transaction.
+/// The skill levels' numbers and the textmap keys written with another's (see [`super::Texts`]).
+pub async fn store_levels(
+    tx: &mut Transaction<'_, Postgres>,
+    server: &str,
+    levels: &[super::levels::SkillLevel],
+    twins: &[(String, String)],
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM translators.level_values WHERE server = $1")
+        .bind(server)
+        .execute(&mut **tx)
+        .await?;
+    // 7 binds per row.
+    for (n, chunk) in levels.chunks(5_000).enumerate() {
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
+            "INSERT INTO translators.level_values (server, object_id, idx, note, ord, description, blackboard) ",
+        );
+        qb.push_values(chunk.iter().enumerate(), |mut b, (i, l)| {
+            let board: serde_json::Map<String, serde_json::Value> = l
+                .blackboard
+                .iter()
+                .map(|(k, v)| (k.clone(), serde_json::json!(v)))
+                .collect();
+            b.push_bind(server)
+                .push_bind(&l.object_id)
+                .push_bind(l.idx)
+                .push_bind(&l.note)
+                .push_bind(i32::try_from(n * 5_000 + i).unwrap_or(i32::MAX))
+                .push_bind(&l.description)
+                .push_bind(sqlx::types::Json(board));
+        });
+        qb.build().execute(&mut **tx).await?;
+    }
+    sqlx::query("DELETE FROM translators.tm_twins WHERE server = $1")
+        .bind(server)
+        .execute(&mut **tx)
+        .await?;
+    for chunk in twins.chunks(10_000) {
+        let mut qb: QueryBuilder<Postgres> =
+            QueryBuilder::new("INSERT INTO translators.tm_twins (server, tm_key, twin) ");
+        qb.push_values(chunk, |mut b, (key, twin)| {
+            b.push_bind(server).push_bind(key).push_bind(twin);
+        });
+        qb.build().execute(&mut **tx).await?;
+    }
+    Ok(())
+}
+
 pub async fn store_tags(
     tx: &mut Transaction<'_, Postgres>,
     server: &str,
