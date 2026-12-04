@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-04T16:50:12.995Z",
+    "generatedAt": "2026-12-04T17:49:16.122Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -54440,6 +54440,15 @@
             "source_text": "The author has a proposal of their own at every place already",
             "description": "Admin tab, not moved: why.",
             "placeholders": []
+        },
+        {
+            "key": "translators.admin.moved.spaced",
+            "namespace": "translators",
+            "source_text": "{count, plural, one {# edit} other {# edits}} of a text the old pack kept with spaces for line breaks moved to the game data's place of that text",
+            "description": "Admin tab, the move of old edits: edits made for a dictionary-only text whose game data text differs only by line breaks, moved to that place.",
+            "placeholders": [
+                "count"
+            ]
         },
         {
             "key": "translators.admin.moved.summary",

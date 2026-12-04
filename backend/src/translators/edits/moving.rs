@@ -93,6 +93,11 @@ pub struct MoveSummary {
     /// Rows left unmoved (listed).
     #[ts(type = "number")]
     pub unmoved: i64,
+    /// Rows of a text the old pack kept apart (`text:<md5>`, line breaks as spaces)
+    /// moved to the game data's place of that text.
+    #[ts(type = "number")]
+    #[serde(default)]
+    pub spaced: i64,
 }
 
 impl MoveSummary {
@@ -106,6 +111,7 @@ impl MoveSummary {
             + self.log
             + self.releases
             + self.already
+            + self.spaced
             > 0
     }
 }
@@ -316,6 +322,122 @@ async fn unmoved(
 }
 
 /// Move every old row; the counts. One transaction: all or nothing.
+/// The text with every run of spaces and breaks one space, trimmed.
+fn spaced(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The longest word of a text (for a trigram search: `fold LIKE '%word%'`).
+fn longest_word(s: &str) -> Option<String> {
+    crate::translators::texts::fold(s)
+        .split_whitespace()
+        .max_by_key(|w| w.chars().count())
+        .filter(|w| w.chars().count() >= 6)
+        .map(|w| {
+            w.replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        })
+}
+
+/// A text the old pack's dictionaries keyed apart, with no place when the edit was made
+/// (`text:<md5>`), that the game data holds with line breaks where the dictionary has
+/// spaces (an operator's file): its edits go to that text's place, when it is one place.
+/// A proposal whose author has one there already, or an approval where one is, stays.
+async fn spaced_texts(
+    tx: &mut Transaction<'_, Postgres>,
+    s: &mut MoveSummary,
+) -> Result<(), sqlx::Error> {
+    let keys: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT x.edit_key, x.text_key FROM (
+             SELECT edit_key, text_key FROM translators.proposals
+             UNION ALL SELECT edit_key, text_key FROM translators.approvals
+             UNION ALL SELECT edit_key, text_key FROM translators.comments) x
+         WHERE x.edit_key LIKE 'text:%' AND x.text_key IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM translators.text_places p
+                           WHERE p.server = $1 AND p.edit_key = x.text_key)",
+    )
+    .bind(SERVER)
+    .fetch_all(&mut **tx)
+    .await?;
+    for (old, en) in keys {
+        let Some(word) = longest_word(&en) else {
+            continue;
+        };
+        let found: Vec<(String, String)> = sqlx::query_as(
+            "SELECT DISTINCT p.place_key, t.en FROM translators.texts t
+             JOIN translators.text_places p ON p.server = t.server AND p.edit_key = t.edit_key
+             WHERE t.server = $1 AND t.fold LIKE '%' || $2 || '%' AND t.edit_key <> $3
+               AND p.place_key IS NOT NULL",
+        )
+        .bind(SERVER)
+        .bind(&word)
+        .bind(&en)
+        .persistent(false)
+        .fetch_all(&mut **tx)
+        .await?;
+        let want = spaced(&en);
+        let places: Vec<&(String, String)> =
+            found.iter().filter(|(_, e)| spaced(e) == want).collect();
+        let [(new, new_en)] = places.as_slice() else {
+            continue;
+        };
+        let moved = sqlx::query(
+            "UPDATE translators.proposals x SET edit_key = $2, text_key = $3
+             WHERE x.edit_key = $1
+               AND NOT (x.deleted_at IS NULL AND EXISTS (
+                   SELECT 1 FROM translators.proposals y
+                   WHERE md5(y.edit_key) = md5($2) AND y.author_id = x.author_id
+                     AND y.deleted_at IS NULL AND NOT y.context))",
+        )
+        .bind(&old)
+        .bind(new)
+        .bind(new_en)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        let approved = sqlx::query(
+            "UPDATE translators.approvals SET edit_key = $2, text_key = $3
+             WHERE edit_key = $1
+               AND NOT EXISTS (SELECT 1 FROM translators.approvals WHERE md5(edit_key) = md5($2))",
+        )
+        .bind(&old)
+        .bind(new)
+        .bind(new_en)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        let said = sqlx::query(
+            "UPDATE translators.comments SET edit_key = $2, text_key = $3 WHERE edit_key = $1",
+        )
+        .bind(&old)
+        .bind(new)
+        .bind(new_en)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        // Votes and the log follow their proposal (or the entry's own: «as in the game»).
+        for table in ["agreements", "approval_log"] {
+            sqlx::query(&format!(
+                "UPDATE translators.{table} SET edit_key = $2 WHERE edit_key = $1
+                   AND (proposal_id IS NULL OR proposal_id IN
+                        (SELECT id FROM translators.proposals WHERE edit_key = $2))"
+            ))
+            .bind(&old)
+            .bind(new)
+            .execute(&mut **tx)
+            .await?;
+        }
+        sqlx::query("UPDATE translators.release_items SET edit_key = $2 WHERE edit_key = $1")
+            .bind(&old)
+            .bind(new)
+            .execute(&mut **tx)
+            .await?;
+        s.spaced += i64::try_from(moved + approved + said).unwrap_or(i64::MAX);
+    }
+    Ok(())
+}
+
 pub async fn run(pool: &PgPool) -> Result<MoveSummary, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let mut s = MoveSummary {
@@ -948,6 +1070,8 @@ pub async fn run(pool: &PgPool) -> Result<MoveSummary, sqlx::Error> {
             .await?;
     }
 
+    spaced_texts(&mut tx, &mut s).await?;
+
     if s.moved_any() || s.unmoved > 0 {
         let json = serde_json::to_string(&s).unwrap_or_default();
         sqlx::query(
@@ -979,4 +1103,23 @@ pub async fn moved(pool: &PgPool) -> Result<MovedEdits, sqlx::Error> {
         summary: summary.and_then(|j| serde_json::from_str(&j).ok()),
         items,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dictionarys_spaces_are_the_game_datas_breaks() {
+        assert_eq!(
+            spaced("uninfected.  [Cell-Originium"),
+            spaced("uninfected.\n\n[Cell-Originium")
+        );
+        assert_eq!(
+            longest_word("a [Code Name] Bobbing").as_deref(),
+            Some("bobbing")
+        );
+        assert_eq!(longest_word("50% off_now!").as_deref(), Some("off\\_now!"));
+        assert_eq!(longest_word("tiny"), None);
+    }
 }

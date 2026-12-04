@@ -2748,6 +2748,10 @@ export const messages = {
         text: "Moving the edits to their places",
         description: "Admin tab, Maintenance: heading of the move of the edits made before each place had its own (one for every place of an English).",
     },
+    "admin.moved.spaced": {
+        text: "{count, plural, one {# edit} other {# edits}} of a text the old pack kept with spaces for line breaks moved to the game data's place of that text",
+        description: "Admin tab, the move of old edits: edits made for a dictionary-only text whose game data text differs only by line breaks, moved to that place.",
+    },
     "admin.moved.summary": {
         text: "{date}: {proposals} proposals for every place became {places}, one per place; {context} for one place moved to it; {approvals} approvals became {approvalPlaces} (“as in the game”: {same} the same text, {old} the old pack where the textmap has none, {outdated} outdated — the game shows another text, look at them); comments and notes {comments}, votes {votes}; not moved {unmoved}.",
         description: "Admin tab: what the move did, with its date.",

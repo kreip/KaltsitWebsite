@@ -75,4 +75,9 @@ already: number,
 /**
  * Rows left unmoved (listed).
  */
-unmoved: number, };
+unmoved: number, 
+/**
+ * Rows of a text the old pack kept apart (`text:<md5>`, line breaks as spaces)
+ * moved to the game data's place of that text.
+ */
+spaced: number, };

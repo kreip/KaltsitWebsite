@@ -30616,6 +30616,11 @@
             "format": "int64",
             "description": "«Вышло в паке» rows written."
           },
+          "spaced": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows of a text the old pack kept apart (`text:<md5>`, line breaks as spaces)\nmoved to the game data's place of that text."
+          },
           "unmoved": {
             "type": "integer",
             "format": "int64",

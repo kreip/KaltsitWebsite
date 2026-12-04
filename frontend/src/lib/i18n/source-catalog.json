@@ -7319,6 +7319,7 @@
     "translators.admin.moved.reason.decided": "Every place has been approved since",
     "translators.admin.moved.reason.place_gone": "No place shows this English any more, and its own line is gone",
     "translators.admin.moved.reason.taken": "The author has a proposal of their own at every place already",
+    "translators.admin.moved.spaced": "{count, plural, one {# edit} other {# edits}} of a text the old pack kept with spaces for line breaks moved to the game data's place of that text",
     "translators.admin.moved.summary": "{date}: {proposals} proposals for every place became {places}, one per place; {context} for one place moved to it; {approvals} approvals became {approvalPlaces} (“as in the game”: {same} the same text, {old} the old pack where the textmap has none, {outdated} outdated — the game shows another text, look at them); comments and notes {comments}, votes {votes}; not moved {unmoved}.",
     "translators.admin.moved.title": "Moving the edits to their places",
     "translators.admin.notMember": "not a member",
