@@ -10,7 +10,6 @@
 //! An «as in the game» approval writes nothing (the file holds it); a place
 //! whose text the file holds already is counted, not written.
 
-pub mod encode;
 pub mod json;
 pub mod zip;
 

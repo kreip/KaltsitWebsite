@@ -13,7 +13,10 @@
 //!   of their own («Интерфейс и прочее», named by the key). An English no text
 //!   of the site has becomes a text of its own.
 //!
-//! A text the textmap does not have keeps the old pack's Russian as before.
+//! The old pack's dictionaries are no longer the game's text: a story line or a
+//! text the textmap does not have (a sticker, an option it lacks, a skill level's
+//! line…) shows the old pack's Russian as «Старый пак» only, with no «в игре».
+//! Without a textmap the import keeps the dictionaries as the game's text.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -94,6 +97,9 @@ pub struct TextmapSummary {
     pub places_replaced: usize,
     /// Speakers' names with a translation in the textmap.
     pub speakers_with_ru: usize,
+    /// Story lines and texts the textmap lacks whose old pack's Russian moved to «Старый пак».
+    pub lines_old_only: usize,
+    pub texts_old_only: usize,
     /// `note` entries (the names of an interlude's pictures: `bg_black`, `cutin_char_18`): nothing
     /// to translate, so no line and no edit; the export leaves them as they are.
     pub hidden_notes: usize,
@@ -627,6 +633,26 @@ pub fn apply(
             s.texts_no_ru += 1;
         }
         texts.rows.push(row);
+    }
+    // What the textmap lacks: the dictionaries' Russian is the old pack's, not the game's.
+    for l in stories
+        .iter_mut()
+        .flat_map(|(_, ls)| ls.iter_mut())
+        .filter(|l| l.tm_key.is_none())
+    {
+        if l.ru_game.is_some() {
+            l.ru_old = l.ru_game.take();
+            s.lines_old_only += 1;
+        }
+        l.ru_game_source = None;
+        l.ru_game_match = None;
+        l.ru_dict = None;
+    }
+    for row in texts.rows.iter_mut().filter(|r| r.tm_entries == 0) {
+        if row.ru.is_some() {
+            row.ru_old = row.ru.take();
+            s.texts_old_only += 1;
+        }
     }
     let mut keep = drop_place.into_iter();
     texts.places.retain(|_| !keep.next().unwrap_or(false));

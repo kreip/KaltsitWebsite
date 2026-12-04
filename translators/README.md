@@ -1,10 +1,10 @@
 # Для переводчиков (translators' section)
 
 The ArknightsRU translation team's workplace at `/translators`: the story and the
-game's other texts as EN | RU | CN, proposals, the translators' approvals and the export for the pack. The Russian column is what the game shows now
-with the ArknightsRU pack (XUnity dictionaries `11_ui.txt`, `12_story.txt`,
-`13_names.txt` and the RichTextFix plugin's built-in catalog). Sova's and the
-AI's variants (from arktr) are shown to signed-in translators only.
+game's other texts as EN | RU | CN, proposals, the translators' approvals and the export for the pack. The Russian column is what the game shows now:
+the `translation` of Kolooo's textmap (see «The textmap»); the old pack (XUnity dictionaries `11_ui.txt`,
+`12_story.txt`, `13_names.txt` and the RichTextFix plugin's built-in catalog) is only the «Старый пак» variant. Sova's
+and the AI's variants (from arktr) are shown to signed-in translators only.
 
 Code: `backend/src/translators/`, `frontend/src/components/translators/`,
 `frontend/src/lib/translators/`, `frontend/src/routes/translators*.tsx`.
@@ -71,8 +71,10 @@ arktr's, as before.
 
 Kolooo's textmap is one JSON list of every text of the game, each by its address (`key`) with the English, the
 Chinese, the speaker and the game's Russian (`translation`, empty where the pack has none). Once there is one, the
-import takes «Русский (в игре)» from it; the old pack (dictionaries 11/12/13 and the plugin's catalog) stays beside it
-as `ru_old`.
+import takes «Русский (в игре)» from it and nowhere else; the old pack (dictionaries 11/12/13 and the plugin's catalog)
+is read only for the «Старый пак» variant (`ru_old`) — a line or a text the textmap lacks (a sticker, an option it does
+not list, a skill level's line) shows no «в игре», only «Старый пак». Without a textmap the import works as before:
+the dictionaries are the game's text, and there is nothing to export.
 
 - **Upload**: an admin, Admin tab → «Обслуживание» → «Загрузить textmap». The file goes up in 8 MiB parts (a lost
   part is sent again), is kept in the volume `translators-textmap` (`TRANSLATORS_TEXTMAP_DIR`, set in
@@ -90,7 +92,8 @@ as `ru_old`.
   (`old`): «Утвердить», «Предложить на его основе», agree, comment. «Утвердить старый пак…» (next to «Утвердить
   совпадающие с игрой…») approves it for this story, the whole chapter or a game section, with a tick per line; lines
   with errors or proposals start unticked; an entry the textmap translates anywhere is not offered.
-- **Export**: it compares with the old pack (approved old pack text is not exported: the pack has it).
+- **Export**: the textmap itself with our translations put in (see «Export»); an approved «Старый пак» is
+  written where the textmap's translation is empty.
 - **Notes** (`:note:` keys, the names of an interlude's pictures, `bg_*`, `cutin_*`…) are not shown and never edited;
   the export leaves them alone (the import's summary counts them, `hiddenNotes`).
 
@@ -387,33 +390,35 @@ has none.
 
 ## Export
 
-"Edits" → "Export…" prepares one archive (`.zip`) for the pack's maintainer:
+"Edits" → "Export…" → «Подготовить» builds the export from the textmap uploaded last and packs one archive (`.zip`)
+for the pack's maintainer:
 
-- corrected copies of `11_ui.txt` / `12_story.txt` / `13_names.txt`, only the changed
-  ones: in a touched line only the value changes (a `//` comment after it is dropped),
-  everything else stays byte for byte;
-- `14_new.txt`: entries none of the pack's files has (the pack's own `14_new.txt`, once
-  it has one, with the new entries at its end);
-- `plugin_strings.tsv`: lines the RichTextFix plugin shows from its built-in catalog
-  (any role but `ambiguous:…`: story, skill, operator…), with the role;
-- `story_lines.tsv`: every approved story line with its place (for the bundles);
-- the dictionaries take, per English, the text most of its places decided (approved, or in the
-  review mode the best proposal); a place with another text goes to `story_lines.tsv` (a story line)
-  or to `only_here.tsv` (game data: the game has one translation per English text there, so it is a
-  request to the pack's maintainer, with its place `Оператор › Amiya [char_002_amiya] ›
-  skill.description 2`, the English, the game's Russian, the text, its author and who approved it).
-  When most places are approved «as in the game», nothing is written for that English;
-- `report.txt`: each changed line (file, line number, before → after, who approved).
+- `textmap.json`: the uploaded file **as it is** — the order of the entries, every field, the spacing, the escapes, a
+  BOM — with only the `translation` of the decided places replaced. A line break is written as JSON's `\n`, quotes and
+  backslashes escaped as JSON does, the rest as UTF-8 (the way the textmap writes them). An entry that holds the
+  decided text already (a literal `\n` read as a break) is left byte for byte. With nothing to change the file is the
+  uploaded one: the same sha256;
+- `report.txt`: the source (name, upload date, sha256), the result (size, entries, sha256), the counts, then each
+  changed entry — key, place in words (`Сюжет › история › реплика 12`, `Оперативник › Amiya [char_002_amiya] ›
+  skill.description 2`, `Интерфейс и прочее › <table> › <rest of the key>`), before → after, who approved — and the
+  places decided that the textmap has no entry for (not exported: options and stickers it lacks, game-data places
+  without a key, names of speakers…).
 
-Two modes: approved (for the game; translators and admins) and every proposal
-for review (`REVIEW_` in the names; any member). A second format writes one
-`00_translators.txt` to check at home: put it into `BepInEx\Translation\ru\Text`
-and press Alt+R in the game.
+Two modes: approved (for the game; translators and admins — the approved text at each place; «as in the game» writes
+nothing) and every proposal for review (`REVIEW_` in the names; any member — at each place not approved, the proposal
+with the most «согласен»). The dialog shows the counts, the size, the time and the sha256; `textmap.json` downloads with
+the archive only (~250 MB, packed in the background), `report.txt` on its own too. The pack's maintainer marks «Вышло в
+паке» after it: every approved textmap entry whose text is not the game's there yet.
+
+**Check** (`the_real_textmap_round_trip`, `#[ignore]`, `TRANSLATORS_TEXTMAP_FILE=<file>`): no edits → the same sha256;
+one edit → exactly one entry differs. On the site: upload the exported `textmap.json` on the Admin tab → the import
+runs → the approved places show their text as «в игре», proposals, approvals, votes and comments stay as they were, and
+a new export with no new decisions is that file byte for byte.
 
 ## XUnity dictionary and plugin format
 
-The rules the import and the export follow (checked against the pack's files and the
-game's loader).
+The rules the import follows reading the old pack (checked against the pack's files and the game's loader). The
+export no longer writes dictionaries.
 
 **Load order.** XUnity.AutoTranslator reads every `*.txt` under
 `BepInEx\Translation\ru\Text`, recursively, except `*resizer.txt` and the
@@ -430,18 +435,12 @@ whose start reads as a directive (`#set`, `#unset`, `#enable`…) is not a trans
 a key starting with `r:` / `sr:` is a regular expression. Empty keys and values are
 ignored.
 
-**Writing a line** (the export), so that the reader above gives back the very key and
-value: `\` → `\\`, `=` → `\=`, LF → `\n`, CR → `\r`; the second `/` of `//` →
-`\u002F` (else a comment would start); `%` before `3D` → `\u0025`; a `#` that would
-make the line a directive → `\u0023`. A key starting with `r:` / `sr:`, an empty key or an
-empty value cannot be written and is listed in the report. Files: UTF-8 without BOM, LF.
-
 **The plugin's catalog.** `ArknightsLocalization.RichTextFix.dll` embeds a gzip-compressed
 JSON object `{ role: { english: russian } }` (`story`, `skill`, `operator`, …,
 `ambiguous:<role>` for texts it leaves in English, `id:*`). The import finds it by
 scanning the DLL for gzip streams and keeping the one that decodes to that object; the
 DLL is only read, never loaded. For a text with a role the plugin looks in its catalog
-**before** the dictionaries, so an edit of such a text goes to `plugin_strings.tsv`. The
+**before** the dictionaries. The
 catalog is keyed by the plain English: tags and Arknights macros removed, literal
 `\n` / `\r\n` turned into LF, spaces around LF removed, trimmed.
 
