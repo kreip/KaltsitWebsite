@@ -343,6 +343,7 @@ struct StoryPlaceRow {
     cn: Option<String>,
     place_key: String,
     approved: Option<String>,
+    tm: bool,
 }
 
 /// The places showing an English (story lines in story order, then the game data's fields).
@@ -351,7 +352,8 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
     let rows: Vec<StoryPlaceRow> = sqlx::query_as(
         "SELECT s.story_id, s.line, s.part, s.ord,
                 COALESCE(b.ru_game, b.en) AS before, COALESCE(a.ru_game, a.en) AS after,
-                s.en, s.ru_game, s.cn, COALESCE(s.place_key, s.edit_key) AS place_key, ap.text AS approved
+                s.en, s.ru_game, s.cn, COALESCE(s.place_key, s.edit_key) AS place_key, ap.text AS approved,
+                s.tm_key IS NOT NULL AS tm
          FROM translators.story_lines s
          LEFT JOIN translators.approvals ap ON ap.edit_key = s.place_key AND ap.outdated_at IS NULL
          LEFT JOIN translators.story_lines b
@@ -381,6 +383,7 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
             note: None,
             key: r.place_key,
             approved: r.approved,
+            tm: r.tm,
             object_id: None,
             object_en: None,
             field: None,
@@ -391,11 +394,11 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
     let left = limit - i64::try_from(out.len()).unwrap_or(limit);
     if left > 0 {
         #[allow(clippy::type_complexity)]
-        let game: Vec<(String, String, String, String, i16, Option<String>, Option<String>, Option<String>, String, String, Option<String>)> = sqlx::query_as(
+        let game: Vec<(String, String, String, String, i16, Option<String>, Option<String>, Option<String>, String, String, Option<String>, bool)> = sqlx::query_as(
             // The textmap's translation at the place, where it has one; else the text's.
             "SELECT p.section, p.object_id, p.object_en, p.field, p.idx, t.en,
                     CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, p.cn, p.note,
-                    COALESCE(p.place_key, p.edit_key), ap.text
+                    COALESCE(p.place_key, p.edit_key), ap.text, p.tm_key IS NOT NULL
              FROM translators.text_places p
              LEFT JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
              LEFT JOIN translators.approvals ap ON ap.edit_key = p.place_key AND ap.outdated_at IS NULL
@@ -407,10 +410,11 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
         .fetch_all(pool)
         .await?;
         out.extend(game.into_iter().map(
-            |(section, object_id, object_en, field, idx, en, ru, cn, note, key, approved)| {
+            |(section, object_id, object_en, field, idx, en, ru, cn, note, key, approved, tm)| {
                 KeyPlace {
                     key,
                     approved,
+                    tm,
                     section,
                     en,
                     ru_game: ru,

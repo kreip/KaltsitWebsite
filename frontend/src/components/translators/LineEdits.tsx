@@ -918,7 +918,7 @@ export function PlacesPreview({
                                         {here ? <span className="text-subtle-foreground"> · {t("places.here")}</span> : null}
                                     </TableCell>
                                     <TableCell className={prose}>
-                                        {p.ruGame ? <StoryText text={p.ruGame} nickname={nickname} /> : <span className="text-subtle-foreground">{t("ru.missing")}</span>}
+                                        {p.ruGame ? <StoryText text={p.ruGame} nickname={nickname} /> : <span className="text-subtle-foreground">{p.tm ? t("ru.noTextmap") : t("ru.missing")}</span>}
                                         {p.approved !== null ? <span className="block text-success-foreground">{t("spread.approved", { text: p.approved })}</span> : null}
                                     </TableCell>
                                     {after !== null ? <TableCell className={prose}>{p.ruGame ? <TextDiff before={p.ruGame} after={after} labels={diffLabels(t)} nickname={nickname} /> : <StoryText text={after} nickname={nickname} />}</TableCell> : null}

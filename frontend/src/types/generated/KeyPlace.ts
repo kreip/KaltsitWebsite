@@ -52,4 +52,8 @@ export type KeyPlace = {
      * The text approved at the place, if any.
      */
     approved: string | null;
+    /**
+     * The place is an entry of the textmap (an empty game text: the textmap has no translation there).
+     */
+    tm: boolean;
 };

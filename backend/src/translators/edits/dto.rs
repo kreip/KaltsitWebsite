@@ -390,6 +390,8 @@ pub struct KeyPlace {
     pub key: String,
     /// The text approved at the place, if any.
     pub approved: Option<String>,
+    /// The place is an entry of the textmap (an empty game text: the textmap has no translation there).
+    pub tm: bool,
 }
 
 /// Every place of the entry at a place.

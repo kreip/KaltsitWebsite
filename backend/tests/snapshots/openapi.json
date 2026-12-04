@@ -28976,7 +28976,8 @@
           "line",
           "part",
           "ord",
-          "key"
+          "key",
+          "tm"
         ],
         "properties": {
           "after": {
@@ -29076,6 +29077,10 @@
           },
           "storyId": {
             "type": "string"
+          },
+          "tm": {
+            "type": "boolean",
+            "description": "The place is an entry of the textmap (an empty game text: the textmap has no translation there)."
           }
         }
       },
