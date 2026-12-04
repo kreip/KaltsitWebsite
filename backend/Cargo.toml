@@ -134,6 +134,13 @@ tower = { version = "0.5.3", features = ["util"] }
 # The translators' export hashes the textmap (~250 MB): sha256 unoptimized takes seconds.
 [profile.dev.package.sha2]
 opt-level = 3
+# …and packs it in a ZIP: deflate unoptimized takes over ten seconds.
+[profile.dev.package.zlib-rs]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
 
 [profile.release]
 lto = "thin"
