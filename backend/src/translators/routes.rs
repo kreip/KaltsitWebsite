@@ -1187,10 +1187,9 @@ pub async fn dev_login(State(state): State<AppState>) -> Result<Json<LoginRespon
     }))
 }
 
-/// Export to the XUnity dictionaries: `approved` (for the game; the lead
-/// or the pack's maintainer) or `review` (every proposal not approved, marked REVIEW; any member),
-/// as one `00_translators.txt` or as patched copies of 11_ui / 12_story /
-/// 13_names, with plugin.csv, context.csv and the report. Members only.
+/// Export the textmap: the uploaded file as it is with the translations of the
+/// decided places put in — `approved` (for the game; translators and admins) or
+/// `review` (every proposal not approved, marked REVIEW; any member) — and report.txt. Members only.
 #[utoipa::path(
     get,
     path = "/translators/export",
@@ -1245,30 +1244,59 @@ async fn run_export(
         "approved" => false,
         _ => return Err(ApiError::BadRequest("mode: approved or review".into())),
     };
-    let patch = match query.format.as_str() {
-        "patch" => true,
-        "file" => false,
-        _ => return Err(ApiError::BadRequest("format: file or patch".into())),
-    };
     if !review && !me.exports_for_game() {
         return Err(ApiError::Forbidden);
     }
-    let sources = Sources::from_env().map_err(ApiError::BadRequest)?;
-    let (rows, context, only_here) = export::collect(&state.db, review).await?;
-    let keys: Vec<String> = rows.iter().map(|r| r.edit_key.clone()).collect();
-    let places = export::places(&state.db, &keys).await?;
-    // Each story's script file, as the bundles name it.
+    let Some(path) = crate::translators::textmap::current() else {
+        return Err(ApiError::BadRequest(
+            "no textmap: upload one on the Admin tab first".into(),
+        ));
+    };
+    let uploaded: Option<(String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT name, uploaded_at FROM translators.textmap_files ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_optional(&state.db)
+    .await?;
+    let source = match uploaded {
+        Some((name, at)) => format!("{name}, загружен {}", at.format("%Y-%m-%d %H:%M UTC")),
+        None => crate::translators::textmap::CURRENT.to_owned(),
+    };
+    let decided = export::decisions(&state.db, review).await?;
+    // Each story's name for the report: the library's (Russian where the pack names it), or the textmap's own story's.
     let index = cached_index(state, Server::EN).await?;
-    let story_files: std::collections::HashMap<String, String> = places
+    let ids: Vec<String> = decided
         .iter()
-        .map(|p| p.story_id.as_str())
-        .chain(context.iter().map(|c| c.story_id.as_str()))
-        .filter_map(|id| {
-            index
-                .lookup
-                .get(id)
-                .map(|r| (id.to_owned(), r.story_txt.clone()))
-        })
+        .filter_map(|d| d.story_id.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut stories: std::collections::HashMap<String, String> = ids
+        .iter()
+        .filter_map(|id| index.lookup.get(id).map(|r| (id.clone(), r.name.clone())))
+        .collect();
+    let own: Vec<(String, String)> = sqlx::query_as(
+        "SELECT story_id, name FROM translators.tm_only_stories WHERE story_id = ANY($1)",
+    )
+    .bind(&ids)
+    .fetch_all(&state.db)
+    .await?;
+    stories.extend(own);
+    let english: Vec<String> = stories.values().cloned().collect();
+    let ru: std::collections::HashMap<String, String> =
+        sqlx::query_as("SELECT en, ru FROM translators.names_ru WHERE en = ANY($1)")
+            .bind(&english)
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .collect();
+    for name in stories.values_mut() {
+        if let Some(r) = ru.get(name.as_str()) {
+            *name = r.clone();
+        }
+    }
+    let places: std::collections::HashMap<String, String> = decided
+        .iter()
+        .map(|d| (d.key.clone(), export::place_words(d, &stories)))
         .collect();
     let by = match me.nickname.clone() {
         Some(n) => n,
@@ -1281,27 +1309,19 @@ async fn run_export(
     };
     let at = chrono::Utc::now().timestamp();
     tokio::task::spawn_blocking(move || {
-        export::build(
-            &rows,
-            &context,
-            &only_here,
-            &places,
-            &story_files,
-            review,
-            patch,
-            &sources.ru_text_dir,
-            &by,
-            at,
-        )
+        let source = export::Source {
+            path: &path,
+            name: &source,
+        };
+        export::build(&decided, &places, &source, review, &by, at)
     })
     .await
     .map_err(|e| ApiError::Internal(e.into()))?
-    .map_err(|e| ApiError::Internal(e.into()))
+    .map_err(ApiError::Internal)
 }
 
-/// The whole export as one ZIP: the changed dictionaries (or
-/// 00_translators.txt), story_lines.tsv, plugin_strings.tsv and
-/// only_here.tsv when there are rows, report.txt. Same rights as the export.
+/// The whole export as one ZIP: the textmap with our translations and report.txt.
+/// Same rights as the export.
 #[utoipa::path(
     get,
     path = "/translators/export/archive",
@@ -1361,7 +1381,7 @@ fn zip_response(name: &str, bytes: Vec<u8>) -> axum::response::Response {
 }
 
 /// Archives packed in the background for a prepared export, kept a while in
-/// memory (a few, 30 minutes): packing a corrected dictionary takes longer
+/// memory (a few, 30 minutes): packing the textmap takes longer
 /// than the site's server waits on a silent request.
 mod archives {
     use std::collections::HashMap;

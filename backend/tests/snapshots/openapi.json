@@ -14087,22 +14087,13 @@
         "tags": [
           "translators"
         ],
-        "summary": "Export to the XUnity dictionaries: `approved` (for the game; the lead\nor the pack's maintainer) or `review` (every proposal not approved, marked REVIEW; any member),\nas one `00_translators.txt` or as patched copies of 11_ui / 12_story /\n13_names, with plugin.csv, context.csv and the report. Members only.",
+        "summary": "Export the textmap: the uploaded file as it is with the translations of the\ndecided places put in — `approved` (for the game; translators and admins) or\n`review` (every proposal not approved, marked REVIEW; any member) — and report.txt. Members only.",
         "operationId": "export",
         "parameters": [
           {
             "name": "mode",
             "in": "query",
             "description": "`approved` (for the game) or `review` (proposals, for checking).",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "format",
-            "in": "query",
-            "description": "`patch` (corrected copies of 11_ui / 12_story / 13_names, the main export) or\n`file` (one 00_translators.txt, to check at home).",
             "required": true,
             "schema": {
               "type": "string"
@@ -14163,22 +14154,13 @@
         "tags": [
           "translators"
         ],
-        "summary": "The whole export as one ZIP: the changed dictionaries (or\n00_translators.txt), story_lines.tsv, plugin_strings.tsv and\nonly_here.tsv when there are rows, report.txt. Same rights as the export.",
+        "summary": "The whole export as one ZIP: the textmap with our translations and report.txt.\nSame rights as the export.",
         "operationId": "export_archive",
         "parameters": [
           {
             "name": "mode",
             "in": "query",
             "description": "`approved` (for the game) or `review` (proposals, for checking).",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "format",
-            "in": "query",
-            "description": "`patch` (corrected copies of 11_ui / 12_story / 13_names, the main export) or\n`file` (one 00_translators.txt, to check at home).",
             "required": true,
             "schema": {
               "type": "string"
@@ -26114,11 +26096,10 @@
       },
       "ExportChange": {
         "type": "object",
-        "description": "One line changed in a corrected copy.",
+        "description": "One entry changed in the textmap.",
         "required": [
-          "file",
-          "line",
           "key",
+          "place",
           "before",
           "after",
           "by"
@@ -26129,22 +26110,19 @@
           },
           "before": {
             "type": "string",
-            "description": "The value before; empty for an added entry."
+            "description": "The translation before (empty when there was none)."
           },
           "by": {
             "type": "string",
             "description": "Who approved it (`approved`) or proposed it (`review`)."
           },
-          "file": {
-            "type": "string"
-          },
           "key": {
-            "type": "string"
+            "type": "string",
+            "description": "The entry's key."
           },
-          "line": {
-            "type": "integer",
-            "format": "int32",
-            "description": "1-based line in the file; for an entry added at the end, its new line."
+          "place": {
+            "type": "string",
+            "description": "The place in words: `Сюжет › история › реплика 12`, `Оперативник › Amiya › skill.description`."
           }
         }
       },
@@ -26165,25 +26143,37 @@
           },
           "size": {
             "type": "integer",
-            "format": "int32",
+            "format": "int64",
             "description": "Size in bytes (UTF-8)."
           }
         }
       },
-      "ExportFileKeys": {
+      "ExportMissing": {
         "type": "object",
-        "description": "A dictionary file and how many of the exported keys it holds.",
+        "description": "A place decided that the export could not write, and why.",
         "required": [
-          "file",
-          "keys"
+          "key",
+          "place",
+          "text",
+          "by",
+          "reason"
         ],
         "properties": {
-          "file": {
+          "by": {
             "type": "string"
           },
-          "keys": {
-            "type": "integer",
-            "format": "int32"
+          "key": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "`notInTextmap` (the place has no entry: a choice, a sticker, a story the textmap\nlacks…) or `noField` (the entry has no `translation`)."
+          },
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -26192,29 +26182,23 @@
         "description": "What an export wrote and what to know before putting it in the game.",
         "required": [
           "mode",
-          "format",
           "at",
           "by",
+          "source",
+          "sourceSha256",
+          "file",
+          "size",
+          "sha256",
+          "entries",
           "written",
+          "same",
           "changes",
-          "skipped",
-          "pluginRows",
-          "storyRows",
-          "contextRows",
-          "onlyHereRows",
-          "loadedAfter",
-          "overriddenBy",
-          "replaced",
-          "appended",
+          "missing",
           "withAlternatives",
+          "millis",
           "archive"
         ],
         "properties": {
-          "appended": {
-            "type": "integer",
-            "format": "int32",
-            "description": "`patch` format: entries none of the files had, written to `14_new.txt`."
-          },
           "archive": {
             "type": "string",
             "description": "The archive's name."
@@ -26239,70 +26223,60 @@
             "items": {
               "$ref": "#/components/schemas/ExportChange"
             },
-            "description": "Each changed line of the copies."
+            "description": "Each changed entry, in the file's order."
           },
-          "contextRows": {
+          "entries": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "description": "Entries of the file."
           },
-          "format": {
-            "type": "string"
+          "file": {
+            "type": "string",
+            "description": "The JSON written: its name in the archive, size in bytes, sha256 (equal to\nthe source's when nothing changed)."
           },
-          "loadedAfter": {
+          "millis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the build took, in milliseconds."
+          },
+          "missing": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ExportMissing"
             },
-            "description": "`file` format: the files the game loads after ours, which win on the same key."
+            "description": "Places decided and not written."
           },
           "mode": {
             "type": "string"
           },
-          "onlyHereRows": {
+          "same": {
             "type": "integer",
             "format": "int32",
-            "description": "Rows of `only_here.tsv`: a separate translation asked for one place\nof the game data, for the pack's maintainer to decide."
+            "description": "Places decided whose text the file holds already."
           },
-          "overriddenBy": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExportFileKeys"
-            },
-            "description": "Of those, the ones holding exported keys, and how many."
+          "sha256": {
+            "type": "string"
           },
-          "pluginRows": {
+          "size": {
             "type": "integer",
-            "format": "int32",
-            "description": "Rows of `plugin_strings.tsv`."
+            "format": "int64"
           },
-          "replaced": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExportFileKeys"
-            },
-            "description": "`patch` format: values replaced in each changed copy."
+          "source": {
+            "type": "string",
+            "description": "The textmap the export starts from: its name when uploaded, and its sha256."
           },
-          "skipped": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExportSkipped"
-            },
-            "description": "Left out: keys XUnity cannot read back."
-          },
-          "storyRows": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Rows of `story_lines.tsv`, and of them proposals for one place."
+          "sourceSha256": {
+            "type": "string"
           },
           "withAlternatives": {
             "type": "integer",
             "format": "int32",
-            "description": "`review` mode: entries with more than one proposal (the most agreed is exported)."
+            "description": "`review` mode: places with more than one proposal (the most agreed is exported)."
           },
           "written": {
             "type": "integer",
             "format": "int32",
-            "description": "Lines changed or added in the dictionaries (the copies, or 00_translators.txt)."
+            "description": "Entries whose translation changed."
           }
         }
       },
@@ -26322,22 +26296,6 @@
           },
           "report": {
             "$ref": "#/components/schemas/ExportReport"
-          }
-        }
-      },
-      "ExportSkipped": {
-        "type": "object",
-        "description": "A translation left out of the dictionaries, and why.",
-        "required": [
-          "key",
-          "reason"
-        ],
-        "properties": {
-          "key": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
           }
         }
       },
@@ -34782,7 +34740,7 @@
           "dictionary": {
             "type": "integer",
             "format": "int32",
-            "description": "Entries marked: dictionary lines, plugin lines, one-place lines."
+            "description": "Entries marked: textmap entries (`dictionary`; before the textmap, dictionary lines),\nand the old kinds — plugin lines, one-place lines."
           },
           "id": {
             "type": "integer",

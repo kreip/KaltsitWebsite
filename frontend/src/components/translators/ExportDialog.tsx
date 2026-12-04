@@ -1,9 +1,8 @@
 /**
- * "Export…" in My edits: what (approved, for the game — the lead only; or
- * every proposal, for checking — REVIEW), the format (one 00_translators.txt
- * or patched copies of 11_ui / 12_story / 13_names), then the report and
- * each file to download (plugin.csv, context.csv and report.txt too). The
- * files come from the section's own `/translators/export` download route.
+ * "Export…" in My edits: what (approved, for the game — translators and admins; or
+ * every proposal, for checking — REVIEW), then the report and the archive: Kolooo's
+ * textmap as uploaded, with only the decided entries' translation replaced, and
+ * report.txt. The files come from the section's own `/translators/export` download route.
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, FileOutput, PackageCheck } from "lucide-react";
@@ -19,7 +18,7 @@ import { Radio, RadioGroup } from "#/components/ui/radio-group";
 import { Spinner } from "#/components/ui/spinner";
 import { useFormatters } from "#/lib/i18n";
 import type { TypedT } from "#/lib/i18n/messages";
-import { type ExportFormat, type ExportMode, exportFn, markReleaseFn, releasesQueryOptions } from "#/lib/translators/api";
+import { type ExportMode, exportFn, markReleaseFn, releasesQueryOptions } from "#/lib/translators/api";
 import { useEditMutation } from "./LineEdits";
 import type { messages } from "./translators.messages";
 
@@ -65,7 +64,7 @@ function MarkRelease({ t }: { t: T }): React.ReactElement {
                     {t("release.mark")}
                 </Button>
             </div>
-            {mark.data ? <span className="text-success-foreground text-xs">{t("release.done", { version: mark.data.version, dictionary: mark.data.dictionary, plugin: mark.data.plugin, context: mark.data.context })}</span> : null}
+            {mark.data ? <span className="text-success-foreground text-xs">{t("release.done", { version: mark.data.version, count: mark.data.dictionary })}</span> : null}
             {last ? <span className="text-subtle-foreground text-xs">{t("release.last", { version: last.version, date: f.date(last.at * 1000, { dateStyle: "medium" }), by: last.by ?? "" })}</span> : null}
         </div>
     );
@@ -73,11 +72,10 @@ function MarkRelease({ t }: { t: T }): React.ReactElement {
 
 export function ExportDialog({ forGame, releases, t }: { forGame: boolean; releases: boolean; t: T }): React.ReactElement {
     const f = useFormatters();
-    const ids = { mode: useId(), format: useId() };
+    const ids = { mode: useId() };
     const lead = forGame;
     const [mode, setMode] = useState<ExportMode>(lead ? "approved" : "review");
-    const [format, setFormat] = useState<ExportFormat>("patch");
-    const run = useMutation({ mutationFn: () => exportFn({ data: { mode, format } }) });
+    const run = useMutation({ mutationFn: () => exportFn({ data: { mode } }) });
     const r = run.data?.report;
     return (
         <Dialog>
@@ -107,23 +105,6 @@ export function ExportDialog({ forGame, releases, t }: { forGame: boolean; relea
                             <Choice value="review" label={t("export.mode.review")} />
                         </RadioGroup>
                     </div>
-                    <div className="flex flex-col gap-2">
-                        <span id={ids.format} className="font-medium text-sm">
-                            {t("export.format")}
-                        </span>
-                        <RadioGroup
-                            aria-labelledby={ids.format}
-                            value={format}
-                            onValueChange={(v) => {
-                                setFormat(v as ExportFormat);
-                                run.reset();
-                            }}
-                            className="gap-2"
-                        >
-                            <Choice value="patch" label={t("export.format.patch")} hint={t("export.format.patchHint")} />
-                            <Choice value="file" label={t("export.format.file")} hint={t("export.format.fileHint")} />
-                        </RadioGroup>
-                    </div>
                     <div>
                         <Button size="sm" onClick={() => run.mutate()} disabled={run.isPending}>
                             {run.isPending ? <Spinner /> : null}
@@ -136,22 +117,21 @@ export function ExportDialog({ forGame, releases, t }: { forGame: boolean; relea
                         <div className="flex flex-col gap-2 text-sm">
                             <ul className="flex flex-col gap-0.5">
                                 <li>{t("export.written", { count: r.written })}</li>
-                                <li>{t("export.story", { count: r.storyRows, context: r.contextRows })}</li>
-                                <li>{t("export.plugin", { count: r.pluginRows })}</li>
-                                {r.onlyHereRows > 0 ? <li>{t("export.onlyHere", { count: r.onlyHereRows })}</li> : null}
-                                <li className={r.skipped.length > 0 ? "text-warning-foreground" : undefined}>{t("export.skipped", { count: r.skipped.length })}</li>
-                                {format === "file" ? (
-                                    <li className={r.overriddenBy.length > 0 ? "text-warning-foreground" : "text-muted-foreground"}>{r.loadedAfter.length > 0 ? t("export.after", { files: r.loadedAfter.map((x) => `${x} (${r.overriddenBy.find((o) => o.file === x)?.keys ?? 0})`).join(", ") }) : t("export.afterNone")}</li>
-                                ) : null}
+                                <li className="text-muted-foreground">{t("export.same", { count: r.same })}</li>
+                                {r.missing.length > 0 ? <li className="text-warning-foreground">{t("export.missing", { count: r.missing.length })}</li> : null}
+                                {r.mode === "review" ? <li className="text-muted-foreground">{t("export.alternatives", { count: r.withAlternatives })}</li> : null}
+                                <li className="text-muted-foreground">{t("export.file", { name: r.file, size: f.number(Math.round(r.size / 104857.6) / 10), seconds: f.number(Math.round(r.millis / 100) / 10) })}</li>
+                                <li className="break-all font-mono text-subtle-foreground text-xs">sha256 {r.sha256}</li>
+                                {r.sha256 === r.sourceSha256 ? <li className="text-muted-foreground">{t("export.unchanged", { source: r.source })}</li> : null}
                             </ul>
                             <Alert variant="info">
-                                <AlertDescription>{format === "patch" ? t("export.howToPatch") : t("export.howTo")}</AlertDescription>
+                                <AlertDescription>{t("export.howTo")}</AlertDescription>
                             </Alert>
                             <div>
                                 <Button
                                     size="sm"
                                     render={
-                                        <a href={`/translators/export?mode=${r.mode}&format=${r.format}&token=${r.archiveToken ?? ""}`} download={r.archive}>
+                                        <a href={`/translators/export?mode=${r.mode}&token=${r.archiveToken ?? ""}`} download={r.archive}>
                                             <Download aria-hidden="true" />
                                             {t("export.archive", { name: r.archive })}
                                         </a>
@@ -165,16 +145,20 @@ export function ExportDialog({ forGame, releases, t }: { forGame: boolean; relea
                                         <span className="truncate font-mono text-xs">
                                             {file.name} <span className="text-subtle-foreground">· {f.number(Math.ceil(file.size / 1024))} KB</span>
                                         </span>
-                                        <Button
-                                            variant="ghost"
-                                            size="xs"
-                                            render={
-                                                <a href={`/translators/export?mode=${mode}&format=${format}&file=${encodeURIComponent(file.name)}`} download={file.name}>
-                                                    <Download aria-hidden="true" />
-                                                    {t("export.download")}
-                                                </a>
-                                            }
-                                        />
+                                        {file.name === r.file ? (
+                                            <span className="text-subtle-foreground text-xs">{t("export.inArchive")}</span>
+                                        ) : (
+                                            <Button
+                                                variant="ghost"
+                                                size="xs"
+                                                render={
+                                                    <a href={`/translators/export?mode=${mode}&file=${encodeURIComponent(file.name)}`} download={file.name}>
+                                                        <Download aria-hidden="true" />
+                                                        {t("export.download")}
+                                                    </a>
+                                                }
+                                            />
+                                        )}
                                     </li>
                                 ))}
                             </ul>

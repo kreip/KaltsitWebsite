@@ -10,7 +10,8 @@ export type Release = {
     by: string | null;
     at: number;
     /**
-     * Entries marked: dictionary lines, plugin lines, one-place lines.
+     * Entries marked: textmap entries (`dictionary`; before the textmap, dictionary lines),
+     * and the old kinds — plugin lines, one-place lines.
      */
     dictionary: number;
     plugin: number;

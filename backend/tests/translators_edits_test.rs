@@ -420,16 +420,16 @@ async fn approvals_progress_and_export_rows() {
     edits::attach(&pool, "s1", &mut lines).await.unwrap();
     assert!(lines.iter().all(|l| l.status == "approved"));
 
-    // For the game: only the proposal (the game's Russian checked never goes); the one-place one to context.
-    let rows = export::rows(&pool, false).await.unwrap();
-    assert_eq!(
-        rows.iter()
-            .map(|r| (r.edit_key.as_str(), r.text.as_str()))
-            .collect::<Vec<_>>(),
-        vec![("Hello.", "Здравствуй.")]
-    );
-    let ctx = export::context_rows(&pool, false).await.unwrap();
-    assert_eq!((ctx[0].text.as_str(), ctx[0].ord), ("Ага.", Some(2)));
+    // For the game: the proposal approved (the game's Russian checked writes nothing; a one-place
+    // proposal of the old kind is not exported, it waits on the Admin tab's list).
+    let rows: Vec<(String, String)> = export::decisions(&pool, false)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|d| !d.as_in_game())
+        .map(|d| (d.english, d.text))
+        .collect();
+    assert_eq!(rows, vec![("Hello.".to_owned(), "Здравствуй.".to_owned())]);
 
     // Withdrawn: back to waiting, and in the review export.
     db::withdraw_key(&pool, "Hello.", &at(1), lead)
@@ -442,32 +442,14 @@ async fn approvals_progress_and_export_rows() {
         .find(|p| p.story_id == "s1")
         .unwrap();
     assert_eq!((s1.approved, s1.waiting), (2, 1));
-    let review = export::rows(&pool, true).await.unwrap();
-    assert_eq!(review[0].edit_key, "Hello.");
+    let review = export::decisions(&pool, true).await.unwrap();
+    assert_eq!(review[0].english, "Hello.");
     let logged: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM translators.approval_log")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(logged, 4);
 
-    // A pack release marks what is approved now (the one-place proposal), once.
-    let r1 = export::mark_release(&pool, "1.0.30", None, lead)
-        .await
-        .unwrap();
-    let r2 = export::mark_release(&pool, "1.0.31", None, lead)
-        .await
-        .unwrap();
-    let all = export::releases(&pool).await.unwrap();
-    let count = |id| {
-        all.iter()
-            .find(|r| r.id == id)
-            .map(|r| (r.dictionary, r.context))
-            .unwrap()
-    };
-    assert_eq!(count(r1), (0, 1));
-    assert_eq!(count(r2), (0, 0), "nothing new");
-    let got = db::key_edits(&pool, &["Yes.".to_owned()]).await.unwrap();
-    assert_eq!(got[0].proposals[0].released_in.as_deref(), Some("1.0.30"));
     drop_db(pool, name).await;
 }
 
@@ -1026,18 +1008,11 @@ async fn texts_are_stored_and_searched() {
     )
     .await
     .unwrap();
-    let out = backend::translators::export::rows(&pool, false)
+    let out = backend::translators::export::decisions(&pool, false)
         .await
         .unwrap();
-    let r = out.iter().find(|r| r.edit_key == "Ursus Slug").unwrap();
-    assert_eq!(r.ru_game.as_deref(), Some("Урсусский слизень"));
-    assert!(!backend::translators::export::for_plugin(
-        r.plugin_role.as_deref()
-    ));
-    assert!(backend::translators::export::for_plugin(Some("operator")));
-    assert!(!backend::translators::export::for_plugin(Some(
-        "ambiguous:story"
-    )));
+    let r = out.iter().find(|r| r.english == "Ursus Slug").unwrap();
+    assert_eq!(r.text, "Урсусская слизь");
     drop_db(pool, name).await;
 }
 
@@ -1263,29 +1238,16 @@ async fn a_long_text_is_edited() {
             .here
             .is_none()
     );
-    // It goes to only_here.tsv, never to the dictionaries or the story's lines.
-    let asked = backend::translators::export::only_here_rows(&pool, false)
-        .await
-        .unwrap();
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].text, "Амия!");
-    assert_eq!(asked[0].ru_game.as_deref(), Some("Амия"));
-    assert_eq!(
-        backend::translators::export::only_here_place(&asked[0]),
-        "Оперативник › Amiya [char_1] › name"
-    );
+    // A proposal for one place of the old kind is not exported (it waits on the Admin tab's list).
     for review in [false, true] {
         assert!(
-            backend::translators::export::context_rows(&pool, review)
+            backend::translators::export::decisions(&pool, review)
                 .await
                 .unwrap()
-                .is_empty()
+                .iter()
+                .all(|d| d.text != "Амия!")
         );
     }
-    let review = backend::translators::export::rows(&pool, true)
-        .await
-        .unwrap();
-    assert!(review.iter().all(|r| r.text != "Амия!"));
     // The object's progress counts proposals for every place only.
     let ops = texts::db::objects(&pool, "en", "operators").await.unwrap();
     assert_eq!(ops[0].waiting, 1);
@@ -1507,13 +1469,42 @@ async fn one_proposal_is_one_place() {
             .await
             .unwrap();
     }
-    let (rows, context, _) = export::collect(&pool, false).await.unwrap();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].edit_key, "Hello.");
-    assert_eq!(rows[0].text, "Здравствуй.");
-    assert_eq!(context.len(), 1);
-    assert_eq!(context[0].story_id, "s3");
-    assert_eq!(context[0].text, "Привет, привет.");
+    let decided = export::decisions(&pool, false).await.unwrap();
+    let got: Vec<(&str, &str)> = decided
+        .iter()
+        .map(|d| (d.story_id.as_deref().unwrap_or(""), d.text.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("s1", "Здравствуй."),
+            ("s2", "Здравствуй."),
+            ("s3", "Привет, привет.")
+        ]
+    );
+    // A pack release marks what is approved at a place the textmap has, once.
+    sqlx::query("UPDATE translators.story_lines SET tm_key = place_key WHERE story_id <> 's3'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r1 = export::mark_release(&pool, "1.0.30", None, lead)
+        .await
+        .unwrap();
+    let r2 = export::mark_release(&pool, "1.0.31", None, lead)
+        .await
+        .unwrap();
+    let all = export::releases(&pool).await.unwrap();
+    let count = |id| {
+        all.iter()
+            .find(|r| r.id == id)
+            .map(|r| r.dictionary)
+            .unwrap()
+    };
+    assert_eq!(
+        (count(r1), count(r2)),
+        (2, 0),
+        "s1 and s2; then nothing new"
+    );
 
     // The English changes at s2 only: its edits are outdated, s1's are not.
     sqlx::query(

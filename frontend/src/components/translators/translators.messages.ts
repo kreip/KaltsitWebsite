@@ -1145,12 +1145,12 @@ export const messages = {
         description: "Toast when a batch approval fails.",
     },
     "export.open": {
-        text: "Export…",
-        description: "Button in My edits opening the export to the XUnity dictionaries.",
+        text: "Export\u2026",
+        description: "Button in My edits opening the export of the textmap.",
     },
     "export.title": {
-        text: "Export to the XUnity dictionaries",
-        description: "Heading of the export dialog.",
+        text: "Export the textmap",
+        description: "Heading of the export dialog: the export is Kolooo's textmap JSON with the decided translations put in.",
     },
     "export.mode": {
         text: "What",
@@ -1168,18 +1168,6 @@ export const messages = {
         text: "All proposals — for checking (REVIEW)",
         description: "Export mode: every proposal not approved, marked REVIEW, not for the game.",
     },
-    "export.format": {
-        text: "Format",
-        description: "Label of the export format choice.",
-    },
-    "export.format.file": {
-        text: "One file 00_translators.txt — to check at home",
-        description: "Export format: a separate dictionary file.",
-    },
-    "export.format.patch": {
-        text: "Corrected copies of 11_ui, 12_story, 13_names (main)",
-        description: "Export format: the pack's files with the changed values.",
-    },
     "export.run": {
         text: "Prepare",
         description: "Button preparing the export.",
@@ -1189,24 +1177,8 @@ export const messages = {
         description: "Load failure of the export.",
     },
     "export.written": {
-        text: "Lines changed in the dictionaries: {count}",
-        description: "Export report: lines written.",
-    },
-    "export.plugin": {
-        text: "RichTextFix plugin strings (plugin_strings.tsv): {count}",
-        description: "Export report: plugin lines.",
-    },
-    "export.skipped": {
-        text: "Left out (XUnity cannot read them): {count}",
-        description: "Export report: unwritable keys.",
-    },
-    "export.after": {
-        text: "Loaded after ours (they win on the same key): {files}",
-        description: "Export report: files that override ours.",
-    },
-    "export.afterNone": {
-        text: "No file loads after ours: it wins.",
-        description: "Export report: nothing overrides ours.",
+        text: "Entries changed in the textmap: {count}",
+        description: "Export report: entries whose translation the export changed.",
     },
     "export.files": {
         text: "Files",
@@ -1217,8 +1189,8 @@ export const messages = {
         description: "Link downloading one exported file.",
     },
     "export.howTo": {
-        text: "Put the file in BepInEx\\Translation\\ru\\Text and press Alt+R in the game.",
-        description: "Hint in the export dialog: how to try an exported dictionary file in the game. Keep the folder path and the key as they are.",
+        text: "Give the archive to the pack's maintainer: textmap.json is the textmap with our translations, report.txt lists every change. To check: upload textmap.json on the Admin tab and run the import \u2014 nothing on the site should change, the approved text becomes the game's.",
+        description: "Hint in the export dialog: what to do with the archive and how to check it. Keep \u00abAdmin\u00bb as the tab is called.",
     },
     "release.in": {
         text: "went out in pack {version}",
@@ -1245,8 +1217,8 @@ export const messages = {
         description: "Button marking the approved entries as gone out in the pack version.",
     },
     "release.done": {
-        text: "Marked in {version}: dictionary {dictionary}, plugin {plugin}, tied to a place {context}.",
-        description: "After marking a release: how many entries of each kind.",
+        text: "Marked in {version}: {count} entries.",
+        description: "After marking a release: how many approved entries were marked as gone out.",
     },
     "release.last": {
         text: "Last: {version} ({date}, {by})",
@@ -1256,21 +1228,29 @@ export const messages = {
         text: "Couldn't mark the release.",
         description: "Toast when marking a pack release fails.",
     },
-    "export.format.patchHint": {
-        text: "The pack's files with the approved edits, changed ones only.",
-        description: "Hint under the main export format.",
+    "export.same": {
+        text: "Already as in the textmap (not changed): {count}",
+        description: "Export report: decided places whose text the textmap holds already (approvals \u00abas in the game\u00bb too).",
     },
-    "export.format.fileHint": {
-        text: "Drop it into the game and press Alt+R.",
-        description: "Hint under the to-check-at-home export format.",
+    "export.missing": {
+        text: "Not exported \u2014 the textmap has no such place: {count} (listed in report.txt)",
+        description: "Export report: decided places with no textmap entry (choices, stickers, stories the textmap lacks), so not written.",
     },
-    "export.story": {
-        text: "Story lines for the bundles (story_lines.tsv): {count}, of them for one place: {context}",
-        description: "Export report: rows of story_lines.tsv and how many are one-place proposals.",
+    "export.alternatives": {
+        text: "Places with several proposals (the most agreed taken): {count}",
+        description: "Export report, review mode: places with more than one proposal.",
     },
-    "export.howToPatch": {
-        text: "Put the files into BepInEx\\Translation\\ru\\Text, replacing the old ones (14_new.txt holds the new lines), and press Alt+R in the game.",
-        description: "Hint in the export dialog for the main format.",
+    "export.file": {
+        text: "{name} \u00b7 {size} MB \u00b7 built in {seconds} s",
+        description: "Export report: the JSON written, its size in megabytes and how long the build took.",
+    },
+    "export.unchanged": {
+        text: "Nothing changed: the file is byte for byte the uploaded textmap ({source}).",
+        description: "Export report when the export equals the uploaded textmap (same sha256).",
+    },
+    "export.inArchive": {
+        text: "in the archive",
+        description: "Instead of a download link beside the textmap JSON in the export's file list: it downloads with the archive only (hundreds of MB).",
     },
     "export.archive": {
         text: "Download the archive {name}",
@@ -2151,10 +2131,6 @@ export const messages = {
     "proposal.onlyHere": {
         text: "only here — needs the pack maintainer's decision",
         description: "Prominent badge on a proposal made for one place of the game data outside the story: the game shows one translation for an English text everywhere, so only the pack's maintainer can make this place differ.",
-    },
-    "export.onlyHere": {
-        text: "Separate translation asked for one place outside the story (only_here.tsv): {count}",
-        description: "Line of the export's summary: rows of only_here.tsv, for the pack's maintainer to decide.",
     },
     "tabs.admin": {
         text: "Admin",

@@ -252,13 +252,12 @@ export const oldPackLinesFn = createServerFn({ method: "POST" })
     });
 
 export type ExportMode = "approved" | "review";
-export type ExportFormat = "file" | "patch";
 
 /** The export's report and file list (no contents: each file downloads from `/translators/export`). */
 export const exportFn = createServerFn({ method: "GET" })
-    .inputValidator((d: { mode: ExportMode; format: ExportFormat }) => d)
+    .inputValidator((d: { mode: ExportMode }) => d)
     .handler(async ({ data }): Promise<ExportResult> => {
-        const res = await send(`/translators/export?mode=${data.mode}&format=${data.format}&only=`, "GET");
+        const res = await send(`/translators/export?mode=${data.mode}&only=`, "GET");
         return (await res.json()) as ExportResult;
     });
 
