@@ -288,15 +288,22 @@ pub fn build(
     let when = chrono::DateTime::from_timestamp(at, 0)
         .map(|t| t.format("%Y-%m-%d_%H%M").to_string())
         .unwrap_or_default();
+    let source_sha256 = sha(&src);
+    // Nothing written: the same bytes, the same hash.
+    let sha256 = if out.len() == src.len() && out == src {
+        source_sha256.clone()
+    } else {
+        sha(&out)
+    };
     let mut report = ExportReport {
         mode: if review { "review" } else { "approved" }.to_owned(),
         at,
         by: by.to_owned(),
         source: source.name.to_owned(),
-        source_sha256: sha(&src),
+        source_sha256,
         file: format!("{tag}textmap.json"),
         size: i64::try_from(out.len()).unwrap_or(i64::MAX),
-        sha256: sha(&out),
+        sha256,
         entries: i32::try_from(spots.len()).unwrap_or(i32::MAX),
         archive: format!("translators_{tag}textmap_{when}.zip"),
         ..ExportReport::default()
@@ -732,3 +739,4 @@ mod tests {
         );
     }
 }
+

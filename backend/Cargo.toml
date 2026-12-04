@@ -131,6 +131,10 @@ ammonia = "4.2.3"
 tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
 
+# The translators' export hashes the textmap (~250 MB): sha256 unoptimized takes seconds.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
