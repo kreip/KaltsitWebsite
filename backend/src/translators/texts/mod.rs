@@ -90,6 +90,8 @@ pub struct TextPlace {
     pub ru: Option<String>,
     /// The textmap's key the game data names for it (`GamePlace::tm_hint`); not stored.
     pub tm_hint: Option<String>,
+    /// The records the text comes from (`GamePlace::records`); not stored.
+    pub records: Vec<String>,
 }
 
 /// The import's list of texts.
@@ -154,7 +156,8 @@ struct Builder<'a> {
     rows: Vec<TextRow>,
     by_key: HashMap<String, usize>,
     places: Vec<TextPlace>,
-    seen_places: std::collections::HashSet<(usize, &'static str, String, String, i16)>,
+    /// Each place once (its index in `places`): the same text again at the same field adds its records.
+    seen_places: HashMap<(usize, &'static str, String, String, i16), usize>,
     ord: HashMap<(&'static str, String), i32>,
 }
 
@@ -209,9 +212,16 @@ impl<'a> Builder<'a> {
 
     fn place(&mut self, i: usize, p: &GamePlace, cn: Option<String>) {
         let id = (i, p.section, p.object_id.clone(), p.field.to_owned(), p.idx);
-        if !self.seen_places.insert(id) {
+        if let Some(&at) = self.seen_places.get(&id) {
+            let records = &mut self.places[at].records;
+            for r in &p.records {
+                if !records.contains(r) {
+                    records.push(r.clone());
+                }
+            }
             return;
         }
+        self.seen_places.insert(id, self.places.len());
         let ord = self
             .ord
             .entry((p.section, p.object_id.clone()))
@@ -230,6 +240,7 @@ impl<'a> Builder<'a> {
             tm_key: None,
             ru: None,
             tm_hint: p.tm_hint.clone(),
+            records: p.records.clone(),
         });
         *ord += 1;
         self.rows[i].places += 1;
@@ -253,7 +264,7 @@ pub fn collect(
         rows: Vec::new(),
         by_key: HashMap::new(),
         places: Vec::new(),
-        seen_places: std::collections::HashSet::new(),
+        seen_places: HashMap::new(),
         ord: HashMap::new(),
     };
     // The story: a row per entry, as the lines were matched.
@@ -313,6 +324,7 @@ pub fn collect(
                 text: name.to_owned(),
                 of_key: None,
                 tm_hint: None,
+                records: Vec::new(),
             },
             speaker_cn,
         );
@@ -372,6 +384,7 @@ pub fn collect(
                 text: name.clone(),
                 of_key: None,
                 tm_hint: None,
+                records: Vec::new(),
             },
             name_cn.clone(),
         );
@@ -403,6 +416,7 @@ pub fn collect(
                 text: s,
                 of_key: None,
                 tm_hint: None,
+                records: Vec::new(),
             },
             None,
         );

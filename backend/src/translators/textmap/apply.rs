@@ -120,6 +120,9 @@ pub struct TextmapSummary {
     /// skill, a speaker's name) — the entries, and the places that took one as their key.
     pub shared_keys: usize,
     pub shared_places: usize,
+    /// Entries of a place's records with its English beside the one it took (a voice line's
+    /// other voice set): written with that place's key (`tm_twins`), not places of their own.
+    pub record_twins: usize,
     pub examples: Vec<TmExample>,
 }
 
@@ -234,6 +237,22 @@ fn shared_entry(p: &TextPlace, cands: &[usize], entries: &[Entry]) -> Option<usi
     }
     let hint = p.tm_hint.as_deref()?;
     cands.iter().copied().find(|&i| entries[i].key == hint)
+}
+
+/// Whether a key is an entry of one of the records: one of its parts is the record's id
+/// (`charword_table:charWords:char_103_angel_CN_021:voiceText` of `char_103_angel_CN_021`).
+fn of_records(key: &str, records: &[String]) -> bool {
+    key.split(':').any(|part| records.iter().any(|r| r == part))
+}
+
+/// A key with its record's id left out (`charword_table:charWords::voiceText`): the same
+/// field of another record has the same; `None` when no part is one of the records.
+fn record_field(key: &str, records: &[String]) -> Option<String> {
+    let parts: Vec<&str> = key.split(':').collect();
+    let at = parts.iter().position(|p| records.iter().any(|r| r == p))?;
+    let mut rest = parts;
+    rest[at] = "";
+    Some(rest.join(":"))
 }
 
 /// A choice's option's entry: the one of its line with its English (spacing aside), else,
@@ -647,6 +666,7 @@ pub fn apply(
             tm_key: Some(e.key.clone()),
             ru: e.ru().map(str::to_owned),
             tm_hint: None,
+            records: Vec::new(),
         });
         *ord += 1;
     };
@@ -716,6 +736,24 @@ pub fn apply(
             .copied()
             .filter(|i| !named.contains(i))
             .collect();
+        // The entries of the records an operator's card names (`TextPlace::records`): only
+        // those places take them.
+        let owned: HashSet<usize> = places_of
+            .get(&row.edit_key)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|&pi| &texts.places[pi].records)
+            .filter(|r| !r.is_empty())
+            .flat_map(|r| {
+                left.iter()
+                    .copied()
+                    .filter(|&i| of_records(&entries[i].key, r))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        // The entries given to a place of this text (a record several operators share: theirs too).
+        let mut given: Vec<usize> = Vec::new();
         // A skill's levels with this English: the first one's place stands for the others.
         let mut groups: HashMap<String, String> = HashMap::new();
         let mut places = 0i64;
@@ -753,15 +791,54 @@ pub fn apply(
                 }
                 continue;
             }
-            let mark = format!(":{}:", p.object_id);
-            let pick = left
-                .iter()
-                .position(|&i| format!("{}:", entries[i].key).contains(&mark))
-                .or_else(|| (!left.is_empty()).then_some(0));
-            if let Some(k) = pick {
-                let e = &entries[left.remove(k)];
-                if let Some(g) = level_group(&e.key) {
-                    groups.entry(g).or_insert_with(|| e.key.clone());
+            // A card of an operator: an entry of its records only (a free one, else one another
+            // place of a shared record has); elsewhere the entry of its record, else the next free one.
+            let exact = !p.records.is_empty();
+            let own: Vec<String> = if exact {
+                p.records.clone()
+            } else {
+                vec![p.object_id.clone()]
+            };
+            let free = left.iter().position(|&i| of_records(&entries[i].key, &own));
+            let pick = if exact {
+                free.map(|k| left.remove(k)).or_else(|| {
+                    given
+                        .iter()
+                        .copied()
+                        .find(|&i| of_records(&entries[i].key, &own))
+                })
+            } else {
+                free.or_else(|| left.iter().position(|i| !owned.contains(i)))
+                    .map(|k| left.remove(k))
+            };
+            if let Some(i) = pick {
+                let e = &entries[i];
+                let n = shared.entry(e.key.clone()).or_default();
+                *n += 1;
+                if *n > 1 {
+                    places -= 1;
+                } else {
+                    given.push(i);
+                    if let Some(g) = level_group(&e.key) {
+                        groups.entry(g).or_insert_with(|| e.key.clone());
+                    }
+                    // The same field of the place's other records (a voice line's other voice
+                    // set) with this English: written with this place.
+                    if exact {
+                        let field = record_field(&e.key, &own);
+                        left.retain(|&j| {
+                            if record_field(&entries[j].key, &own) != field {
+                                return true;
+                            }
+                            twins.push((e.key.clone(), entries[j].key.clone()));
+                            if level_group(&entries[j].key).is_some() {
+                                s.level_twins += 1;
+                            } else {
+                                s.record_twins += 1;
+                            }
+                            false
+                        });
+                    }
                 }
                 p.tm_key = Some(e.key.clone());
                 p.ru = e.ru().map(str::to_owned);
@@ -941,6 +1018,7 @@ mod tests {
             tm_key: None,
             ru: None,
             tm_hint: hint.map(str::to_owned),
+            records: Vec::new(),
         };
         let class = place("class", Some("string_map:CHARACTER_PROFESSION_CASTER"));
         assert_eq!(shared_entry(&class, &cands, &entries), Some(1));
@@ -953,6 +1031,56 @@ mod tests {
             shared_entry(&place(SPEAKER, None), &cands, &entries),
             Some(2)
         );
+    }
+
+    #[test]
+    fn an_entry_of_the_place_s_records() {
+        let angel = ["char_103_angel_CN_021".to_owned()];
+        assert!(of_records(
+            "charword_table:charWords:char_103_angel_CN_021:voiceText",
+            &angel
+        ));
+        assert!(!of_records(
+            "charword_table:charWords:char_241_panda_CN_TOPOLECT_CN_023:voiceText",
+            &angel
+        ));
+        let sets = [
+            "char_103_angel_CN_021".to_owned(),
+            "char_103_angel_ITA_CN_021".to_owned(),
+        ];
+        assert_eq!(
+            record_field(
+                "charword_table:charWords:char_103_angel_ITA_CN_021:voiceText",
+                &sets
+            ),
+            record_field(
+                "charword_table:charWords:char_103_angel_CN_021:voiceText",
+                &sets
+            )
+        );
+        assert_ne!(
+            record_field(
+                "character_table:char_1:potentialRanks:0:description",
+                &["char_1".to_owned()]
+            ),
+            record_field(
+                "character_table:char_1:potentialRanks:3:description",
+                &["char_1".to_owned()]
+            )
+        );
+        // The operator's id alone is no voice line of theirs.
+        assert!(!of_records(
+            "charword_table:charWords:char_103_angel_CN_021:voiceText",
+            &["char_103_angel".to_owned()]
+        ));
+        assert!(of_records(
+            "skin_table:charSkins:char_017_huang@as#1:displaySkin:skinGroupName",
+            &["char_017_huang@as#1".to_owned()]
+        ));
+        assert!(of_records(
+            "skill_table:skchr_blkngt_2:levels:3:description",
+            &["skchr_blkngt_2".to_owned()]
+        ));
     }
 
     #[test]

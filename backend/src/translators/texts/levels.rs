@@ -264,6 +264,7 @@ impl Linker {
                         text: entry.to_owned(),
                         of_key: None,
                         tm_hint: None,
+                        records: Vec::new(),
                     },
                 }
             })

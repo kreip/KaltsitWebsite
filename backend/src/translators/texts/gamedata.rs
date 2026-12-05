@@ -53,6 +53,12 @@ pub struct GamePlace {
     /// class's (`string_map:CHARACTER_PROFESSION_CASTER`), a subclass's, a base skill's —
     /// one entry the places of many operators share. The import gives every such place that key.
     pub tm_hint: Option<String>,
+    /// The ids of the game data's records the text comes from (an operator's card: the
+    /// operator, its skill, module, mission, outfit or voice line — `char_103_angel_CN_021`);
+    /// several when one place stands for the same text of several (a voice line of two voice
+    /// sets). The import gives the place a textmap entry of these records only. Empty outside
+    /// the operators' cards.
+    pub records: Vec<String>,
 }
 
 pub(super) fn read(dir: &Path, table: &str) -> Option<Value> {
@@ -97,6 +103,8 @@ struct Object<'o> {
     out: &'o mut Vec<GamePlace>,
     id: &'o str,
     name: &'o str,
+    /// The record the next texts come from (`GamePlace::records`), when known.
+    record: Option<String>,
 }
 
 impl Object<'_> {
@@ -126,6 +134,7 @@ impl Object<'_> {
             text: text.to_owned(),
             of_key: None,
             tm_hint: None,
+            records: self.record.clone().into_iter().collect(),
         });
     }
 
@@ -301,7 +310,12 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
         let Some(name) = text(c, "Name") else {
             continue;
         };
-        let mut o = Object { out, id, name };
+        let mut o = Object {
+            out,
+            id,
+            name,
+            record: Some(id.to_owned()),
+        };
         o.add(OPERATORS, "name", 0, Some(name));
         o.add(OPERATORS, "appellation", 0, text(c, "Appellation"));
         if let Some(profession) = text(c, "Profession") {
@@ -364,9 +378,12 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
             o.add(OPERATORS, "potential", number(i), text(rank, "Description"));
         }
         for (i, slot) in list(c, "Skills").enumerate() {
-            let Some(skill) = text(slot, "SkillId").and_then(|s| skills.get(s)) else {
+            let Some((skill_id, skill)) =
+                text(slot, "SkillId").and_then(|s| skills.get(s).map(|skill| (s, skill)))
+            else {
                 continue;
             };
+            o.record = Some(skill_id.to_owned());
             for (level_no, level) in list(skill, "Levels").enumerate() {
                 let note = skill_level_note(level_no);
                 o.noted(
@@ -385,6 +402,7 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
                 );
             }
         }
+        o.record = Some(id.to_owned());
         // The archives, in the card's order: the file's parts, the operator
         // records, then (below) the modules' and the outfits' stories and the voice lines.
         if let Some(file) = files.get(id) {
@@ -420,10 +438,16 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
         own.sort_by_key(|m| m.get("CharEquipOrder").and_then(Value::as_i64).unwrap_or(0));
         for (i, m) in own.iter().enumerate() {
             let n = number(i);
+            o.record = text(m, "UniEquipId").map(str::to_owned);
             o.add(OPERATORS, "module.name", n, text(m, "UniEquipName"));
             o.add(ARCHIVES, "module.story", n, text(m, "UniEquipDesc"));
+            let equip_id = o.record.clone();
             for (k, mission) in list(m, "MissionList").enumerate() {
-                if let Some(mission) = mission.as_str().and_then(|k| missions.get(k)) {
+                if let Some((mission_id, mission)) = mission
+                    .as_str()
+                    .and_then(|k| missions.get(k).map(|mission| (k, mission)))
+                {
+                    o.record = Some(mission_id.to_owned());
                     o.noted(
                         OPERATORS,
                         "module.mission",
@@ -433,6 +457,7 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
                     );
                 }
             }
+            o.record = equip_id;
             if let Some(b) = text(m, "UniEquipId").and_then(|k| battle.get(k)) {
                 let mut found = Vec::new();
                 module_effects(b, &mut found);
@@ -441,6 +466,7 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
                 }
             }
         }
+        o.record = Some(id.to_owned());
         if let Some(base) = base_chars.get(id) {
             for (i, slot) in list(base, "BuffChar").enumerate() {
                 for data in list(slot, "BuffData") {
@@ -471,10 +497,11 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
         // The default outfits have no name of their own: the named ones are numbered from 1.
         let named = skins.get(id).into_iter().flatten().filter_map(|skin| {
             let d = skin.get("DisplaySkin")?;
-            Some((d, text(d, "SkinName")?))
+            Some((text(skin, "SkinId"), d, text(d, "SkinName")?))
         });
-        for (i, (d, skin_name)) in named.enumerate() {
+        for (i, (skin_id, d, skin_name)) in named.enumerate() {
             let n = number(i);
+            o.record = skin_id.map(str::to_owned);
             o.add(OPERATORS, "skin.name", n, Some(skin_name));
             o.add(OPERATORS, "skin.group", n, text(d, "SkinGroupName"));
             o.add(OPERATORS, "skin.usage", n, text(d, "Usage"));
@@ -482,6 +509,7 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
             o.add(ARCHIVES, "skin.story", n, text(d, "Content"));
             o.add(ARCHIVES, "skin.dialog", n, text(d, "Dialog"));
         }
+        o.record = Some(id.to_owned());
         // The voice lines: the operator's own set first, then the others (another
         // form's, a dialect's), each by the game's order. A line keeps its number in
         // its set, so a dialect's copy of the same text is the same place.
@@ -504,9 +532,11 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
                 .unwrap_or(0);
             let set = sets.iter().position(|k| *k == set_of(w)).unwrap_or(0);
             let note = format!("V{}", set + 1);
+            o.record = text(w, "CharWordId").map(str::to_owned);
             o.noted(ARCHIVES, "voice.title", n, &note, text(w, "VoiceTitle"));
             o.noted(ARCHIVES, "voice.text", n, &note, text(w, "VoiceText"));
         }
+        o.record = Some(id.to_owned());
     }
 }
 
@@ -522,7 +552,12 @@ fn enemies(dir: &Path, out: &mut Vec<GamePlace>) {
         let note = text(e, "EnemyIndex")
             .map(|code| format!("#{code}"))
             .unwrap_or_default();
-        let mut o = Object { out, id, name };
+        let mut o = Object {
+            out,
+            id,
+            name,
+            record: None,
+        };
         o.noted(ENEMIES, "name", 0, &note, Some(name));
         o.noted(ENEMIES, "description", 0, &note, text(e, "Description"));
         for (i, a) in list(e, "AbilityList").enumerate() {
@@ -562,6 +597,7 @@ fn stages(dir: &Path, out: &mut Vec<GamePlace>) {
                 out,
                 id,
                 name: label,
+                record: None,
             };
             let note = stage_note(s);
             o.noted(STAGES, "name", 0, &note, Some(name));
@@ -582,6 +618,7 @@ fn stages(dir: &Path, out: &mut Vec<GamePlace>) {
                 out,
                 id,
                 name: &label,
+                record: None,
             };
             for (field, key, note) in [
                 ("zone.first", "ZoneNameFirst", ""),
@@ -608,7 +645,12 @@ fn items(dir: &Path, out: &mut Vec<GamePlace>) {
         };
         // Items under one name are one card: the item's id tells their texts apart.
         let note = format!("#{id}");
-        let mut o = Object { out, id, name };
+        let mut o = Object {
+            out,
+            id,
+            name,
+            record: None,
+        };
         o.noted(ITEMS, "name", 0, &note, Some(name));
         o.noted(ITEMS, "usage", 0, &note, text(it, "Usage"));
         o.noted(ITEMS, "description", 0, &note, text(it, "Description"));
@@ -638,6 +680,11 @@ pub fn places(excel_dir: &Path) -> Vec<GamePlace> {
         );
         match first.get(&key) {
             Some(&i) => {
+                for r in p.records {
+                    if !kept[i].records.contains(&r) {
+                        kept[i].records.push(r);
+                    }
+                }
                 let note = &mut kept[i].note;
                 if !p.note.is_empty() && !note.split(',').any(|n| n == p.note) {
                     if !note.is_empty() {
@@ -953,6 +1000,7 @@ mod tests {
             text: text.into(),
             of_key: None,
             tm_hint: None,
+            records: Vec::new(),
         };
         let en = vec![
             place("name", 0, "", "Amiya"),
