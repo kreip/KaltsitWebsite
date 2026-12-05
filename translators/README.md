@@ -86,6 +86,12 @@ the dictionaries are the game's text, and there is nothing to export.
   the game data (matched by its English and the record's id in the key; the rest become «Интерфейс и прочее» places
   named by the key). A literal `\n` becomes a line break. The 81 stories the site's library lacks are stories
   `tm:<path>` (with `:` for `/`), in their own groups after the library's on the Story tab.
+- **Shared entries**: one entry many places show — a class (`string_map:CHARACTER_PROFESSION_*`), a subclass
+  (`uniequip_table:subProfDict:<id>:subProfessionName`), a base skill (`building_data:buffs:<buffId>:…`; the game
+  data names each place's entry) and a speaker's name (`story:speaker:<hash>`, at every scene it speaks in). Every
+  such place has that key as its own: an edit from any card goes to the one entry, the card and the editor say
+  «Общая запись — изменится везде (N мест)». After an import, edits made at a place's own key (`at:…`) move to the
+  textmap key it has now (an identical copy is merged).
 - **Shown**: the Story tab, the search and the cards show the textmap's translation (in a card, the one at that
   place); an empty one reads «В textmap перевода нет».
 - **«Старый пак»**: where the textmap has no translation and the old pack had one, it stands under it as a variant
