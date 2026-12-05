@@ -28935,7 +28935,8 @@
           "part",
           "ord",
           "key",
-          "tm"
+          "tm",
+          "shared"
         ],
         "properties": {
           "after": {
@@ -29032,6 +29033,11 @@
           "section": {
             "type": "string",
             "description": "`story`, else the game data's section (`operators`, `items`...): then\nthe story fields are empty and the object's fields are set."
+          },
+          "shared": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Places showing this one entry of the textmap (a class, a base skill, a speaker's name:\none entry for many places, listed once), this one included; 1 for a place of its own."
           },
           "storyId": {
             "type": "string"
@@ -30615,6 +30621,11 @@
             "type": "integer",
             "format": "int64",
             "description": "«Вышло в паке» rows written."
+          },
+          "shared": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows keyed by a place's own key (`at:…`) moved to the textmap's key it has now (a shared\nentry: a class, a base skill, a speaker's name); a copy the same as one there merged into it."
           },
           "spaced": {
             "type": "integer",
@@ -42179,6 +42190,7 @@
           "editable",
           "contextAllowed",
           "places",
+          "shared",
           "status",
           "cnOnly",
           "variantGlossary",
@@ -42316,6 +42328,11 @@
               "null"
             ],
             "description": "The old pack's Russian (the dictionaries'), where the textmap gave the game's: the «Старый пак»\nvariant while the textmap has no translation. Members only."
+          },
+          "shared": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A shared entry of the textmap (a class, a subclass, a base skill, a speaker's name): how many\nplaces show this one key — an edit here changes them all; 0 for a place of its own."
           },
           "sova": {
             "type": [

@@ -715,6 +715,7 @@ async fn texts_are_stored_and_searched() {
         cn: None,
         tm_key: None,
         ru: None,
+        tm_hint: None,
     }];
     line(
         &pool,
@@ -1061,6 +1062,7 @@ async fn a_long_text_is_edited() {
         cn: None,
         tm_key: None,
         ru: None,
+        tm_hint: None,
     };
     let rows = vec![
         row("Amiya", "Амия", "operators"),

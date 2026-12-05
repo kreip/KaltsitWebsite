@@ -88,6 +88,8 @@ pub struct TextPlace {
     pub tm_key: Option<String>,
     /// The textmap's translation at this place (none when empty or no key).
     pub ru: Option<String>,
+    /// The textmap's key the game data names for it (`GamePlace::tm_hint`); not stored.
+    pub tm_hint: Option<String>,
 }
 
 /// The import's list of texts.
@@ -227,6 +229,7 @@ impl<'a> Builder<'a> {
             cn,
             tm_key: None,
             ru: None,
+            tm_hint: p.tm_hint.clone(),
         });
         *ord += 1;
         self.rows[i].places += 1;
@@ -284,12 +287,13 @@ pub fn collect(
         let i = b.entry(&p.text);
         b.place(i, p, c);
     }
-    // The story's speakers: a name the pack translates stands in every scene
-    // it speaks in («Сюжет › Говорящие»), never "not tied".
+    // The story's speakers: a name stands in every scene it speaks in
+    // («Сюжет › Говорящие»), never "not tied" — the textmap has one entry for
+    // each name, shared by its scenes.
     let mut speakers: Vec<(&str, &str)> = Vec::new();
     for (story_id, lines) in stories {
         for l in lines {
-            if !l.speaker_en.is_empty() && matcher.entry(&l.speaker_en).is_some() {
+            if !l.speaker_en.is_empty() {
                 speakers.push((story_id.as_str(), l.speaker_en.as_str()));
             }
         }
@@ -308,6 +312,7 @@ pub fn collect(
                 note: String::new(),
                 text: name.to_owned(),
                 of_key: None,
+                tm_hint: None,
             },
             speaker_cn,
         );
@@ -366,6 +371,7 @@ pub fn collect(
                 note: String::new(),
                 text: name.clone(),
                 of_key: None,
+                tm_hint: None,
             },
             name_cn.clone(),
         );
@@ -396,6 +402,7 @@ pub fn collect(
                 note: String::new(),
                 text: s,
                 of_key: None,
+                tm_hint: None,
             },
             None,
         );

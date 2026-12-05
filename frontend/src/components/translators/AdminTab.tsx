@@ -520,6 +520,7 @@ function MovedBlock({ t }: { t: T }): React.ReactElement | null {
                 </span>
             ) : null}
             {s && s.spaced > 0 ? <span className="text-muted-foreground text-xs">{t("admin.moved.spaced", { count: s.spaced })}</span> : null}
+            {s && s.shared > 0 ? <span className="text-muted-foreground text-xs">{t("admin.moved.shared", { count: s.shared })}</span> : null}
             {items.length === 0 ? (
                 <span className="text-subtle-foreground text-xs">{t("admin.moved.none")}</span>
             ) : (

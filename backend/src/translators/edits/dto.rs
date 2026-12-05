@@ -392,6 +392,9 @@ pub struct KeyPlace {
     pub approved: Option<String>,
     /// The place is an entry of the textmap (an empty game text: the textmap has no translation there).
     pub tm: bool,
+    /// Places showing this one entry of the textmap (a class, a base skill, a speaker's name:
+    /// one entry for many places, listed once), this one included; 1 for a place of its own.
+    pub shared: i32,
 }
 
 /// Every place of the entry at a place.

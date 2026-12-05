@@ -98,6 +98,11 @@ pub struct MoveSummary {
     #[ts(type = "number")]
     #[serde(default)]
     pub spaced: i64,
+    /// Rows keyed by a place's own key (`at:…`) moved to the textmap's key it has now (a shared
+    /// entry: a class, a base skill, a speaker's name); a copy the same as one there merged into it.
+    #[ts(type = "number")]
+    #[serde(default)]
+    pub shared: i64,
 }
 
 impl MoveSummary {
@@ -112,6 +117,7 @@ impl MoveSummary {
             + self.releases
             + self.already
             + self.spaced
+            + self.shared
             > 0
     }
 }
@@ -382,58 +388,125 @@ async fn spaced_texts(
         let [(new, new_en)] = places.as_slice() else {
             continue;
         };
-        let moved = sqlx::query(
-            "UPDATE translators.proposals x SET edit_key = $2, text_key = $3
-             WHERE x.edit_key = $1
-               AND NOT (x.deleted_at IS NULL AND EXISTS (
-                   SELECT 1 FROM translators.proposals y
-                   WHERE md5(y.edit_key) = md5($2) AND y.author_id = x.author_id
-                     AND y.deleted_at IS NULL AND NOT y.context))",
-        )
-        .bind(&old)
+        s.spaced += move_key(tx, &old, new, new_en).await?;
+    }
+    Ok(())
+}
+
+/// A place's edits from its old key to its new one: proposals (one whose author has one there
+/// already stays — merged into it, deleted, when the text is the same), the approval (one
+/// where one is stays — merged into it when the text is the same), comments, votes, the log
+/// and «вышло в паке». How many proposals, approvals and comments moved.
+async fn move_key(
+    tx: &mut Transaction<'_, Postgres>,
+    old: &str,
+    new: &str,
+    new_en: &str,
+) -> Result<i64, sqlx::Error> {
+    // A copy of the author's proposal there: one proposal, the copy kept deleted for the history.
+    let merged = sqlx::query(
+        "UPDATE translators.proposals x SET edit_key = $2, text_key = $3, deleted_at = NOW()
+         WHERE x.edit_key = $1 AND x.deleted_at IS NULL AND NOT x.context
+           AND EXISTS (SELECT 1 FROM translators.proposals y
+                       WHERE md5(y.edit_key) = md5($2) AND y.author_id = x.author_id
+                         AND y.deleted_at IS NULL AND NOT y.context AND y.text = x.text)",
+    )
+    .bind(old)
+    .bind(new)
+    .bind(new_en)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    // An approval the same as the one there: that one stands (the log moves below).
+    let same = sqlx::query(
+        "DELETE FROM translators.approvals x WHERE x.edit_key = $1
+           AND EXISTS (SELECT 1 FROM translators.approvals y
+                       WHERE md5(y.edit_key) = md5($2) AND y.text = x.text)",
+    )
+    .bind(old)
+    .bind(new)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    let moved = sqlx::query(
+        "UPDATE translators.proposals x SET edit_key = $2, text_key = $3
+         WHERE x.edit_key = $1
+           AND NOT (x.deleted_at IS NULL AND EXISTS (
+               SELECT 1 FROM translators.proposals y
+               WHERE md5(y.edit_key) = md5($2) AND y.author_id = x.author_id
+                 AND y.deleted_at IS NULL AND NOT y.context))",
+    )
+    .bind(old)
+    .bind(new)
+    .bind(new_en)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    let approved = sqlx::query(
+        "UPDATE translators.approvals SET edit_key = $2, text_key = $3
+         WHERE edit_key = $1
+           AND NOT EXISTS (SELECT 1 FROM translators.approvals WHERE md5(edit_key) = md5($2))",
+    )
+    .bind(old)
+    .bind(new)
+    .bind(new_en)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    let said = sqlx::query(
+        "UPDATE translators.comments SET edit_key = $2, text_key = $3 WHERE edit_key = $1",
+    )
+    .bind(old)
+    .bind(new)
+    .bind(new_en)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    // Votes and the log follow their proposal (or the entry's own: «as in the game»).
+    for table in ["agreements", "approval_log"] {
+        sqlx::query(&format!(
+            "UPDATE translators.{table} SET edit_key = $2 WHERE edit_key = $1
+               AND (proposal_id IS NULL OR proposal_id IN
+                    (SELECT id FROM translators.proposals WHERE edit_key = $2))"
+        ))
+        .bind(old)
         .bind(new)
-        .bind(new_en)
         .execute(&mut **tx)
-        .await?
-        .rows_affected();
-        let approved = sqlx::query(
-            "UPDATE translators.approvals SET edit_key = $2, text_key = $3
-             WHERE edit_key = $1
-               AND NOT EXISTS (SELECT 1 FROM translators.approvals WHERE md5(edit_key) = md5($2))",
-        )
-        .bind(&old)
+        .await?;
+    }
+    sqlx::query("UPDATE translators.release_items SET edit_key = $2 WHERE edit_key = $1")
+        .bind(old)
         .bind(new)
-        .bind(new_en)
         .execute(&mut **tx)
-        .await?
-        .rows_affected();
-        let said = sqlx::query(
-            "UPDATE translators.comments SET edit_key = $2, text_key = $3 WHERE edit_key = $1",
-        )
-        .bind(&old)
-        .bind(new)
-        .bind(new_en)
-        .execute(&mut **tx)
-        .await?
-        .rows_affected();
-        // Votes and the log follow their proposal (or the entry's own: «as in the game»).
-        for table in ["agreements", "approval_log"] {
-            sqlx::query(&format!(
-                "UPDATE translators.{table} SET edit_key = $2 WHERE edit_key = $1
-                   AND (proposal_id IS NULL OR proposal_id IN
-                        (SELECT id FROM translators.proposals WHERE edit_key = $2))"
-            ))
-            .bind(&old)
-            .bind(new)
-            .execute(&mut **tx)
-            .await?;
-        }
-        sqlx::query("UPDATE translators.release_items SET edit_key = $2 WHERE edit_key = $1")
-            .bind(&old)
-            .bind(new)
-            .execute(&mut **tx)
-            .await?;
-        s.spaced += i64::try_from(moved + approved + said).unwrap_or(i64::MAX);
+        .await?;
+    Ok(i64::try_from(merged + same + moved + approved + said).unwrap_or(i64::MAX))
+}
+
+/// Edits keyed by a game data place's own key (`at:…`) when the place had no textmap key,
+/// now that it has one (a shared entry: a class, a subclass, a base skill, a speaker's name —
+/// one entry of the textmap for many places): they go to that key.
+async fn shared_places(
+    tx: &mut Transaction<'_, Postgres>,
+    s: &mut MoveSummary,
+) -> Result<(), sqlx::Error> {
+    let keys: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT DISTINCT x.edit_key, p.place_key, p.edit_key FROM (
+             SELECT edit_key FROM translators.proposals
+             UNION SELECT edit_key FROM translators.approvals
+             UNION SELECT edit_key FROM translators.comments) x
+         JOIN translators.text_places p ON p.server = $1 AND p.tm_key IS NOT NULL
+          AND x.edit_key = 'at:' || p.section || ':' || p.object_id || ':' || p.field || ':' || p.idx
+                           || ':' || left(md5(p.edit_key), 12)
+         WHERE x.edit_key LIKE 'at:%'
+           AND NOT EXISTS (SELECT 1 FROM translators.text_places q
+                           WHERE q.server = $1 AND q.place_key = x.edit_key)
+         ORDER BY x.edit_key",
+    )
+    .bind(SERVER)
+    .fetch_all(&mut **tx)
+    .await?;
+    for (old, new, new_en) in keys {
+        s.shared += move_key(tx, &old, &new, &new_en).await?;
     }
     Ok(())
 }
@@ -1071,6 +1144,7 @@ pub async fn run(pool: &PgPool) -> Result<MoveSummary, sqlx::Error> {
     }
 
     spaced_texts(&mut tx, &mut s).await?;
+    shared_places(&mut tx, &mut s).await?;
 
     if s.moved_any() || s.unmoved > 0 {
         let json = serde_json::to_string(&s).unwrap_or_default();

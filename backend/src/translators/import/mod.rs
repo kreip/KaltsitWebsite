@@ -807,11 +807,13 @@ async fn place_keys(tx: &mut Transaction<'_, Postgres>, server: &str) -> Result<
     .bind(server)
     .execute(&mut **tx)
     .await?;
+    // The site's own keys made unique; a textmap key stays as it is (a shared entry's
+    // places — a class, a base skill, a speaker's name — are one place).
     for table in ["story_lines", "text_places"] {
         sqlx::query(&format!(
             "UPDATE translators.{table} t SET place_key = t.place_key || '#' || x.n
              FROM (SELECT ctid, ROW_NUMBER() OVER (PARTITION BY place_key ORDER BY ctid) AS n
-                   FROM translators.{table} WHERE server = $1) x
+                   FROM translators.{table} WHERE server = $1 AND tm_key IS NULL) x
              WHERE t.ctid = x.ctid AND x.n > 1"
         ))
         .bind(server)

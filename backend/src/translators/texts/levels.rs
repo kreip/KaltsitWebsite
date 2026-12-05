@@ -263,6 +263,7 @@ impl Linker {
                         note: notes.join(","),
                         text: entry.to_owned(),
                         of_key: None,
+                        tm_hint: None,
                     },
                 }
             })

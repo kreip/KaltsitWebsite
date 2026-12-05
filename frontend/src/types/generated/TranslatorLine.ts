@@ -103,6 +103,11 @@ contextAllowed: boolean,
  */
 places: number, 
 /**
+ * A shared entry of the textmap (a class, a subclass, a base skill, a speaker's name): how many
+ * places show this one key — an edit here changes them all; 0 for a place of its own.
+ */
+shared: number, 
+/**
  * `unchecked`, `proposed`, `approved` or `outdated`.
  */
 status: string, 

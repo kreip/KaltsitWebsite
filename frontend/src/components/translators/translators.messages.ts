@@ -500,6 +500,10 @@ export const messages = {
         text: "This line also stands in {count, plural, one {# other place} other {# other places}}: the edit applies to all.",
         description: "Warning under the editor when the same dictionary entry appears elsewhere in the story.",
     },
+    "shared.note": {
+        text: "Shared entry: changes everywhere ({count, plural, one {# place} other {# places}})",
+        description: "Under a text of a card, in the editor and in the list of places: one entry of the textmap many places show (a class, a base skill, a speaker's name), so an edit changes all of them.",
+    },
     "places.show": {
         text: "Show places",
         description: "Button unfolding the list of the places of a line.",
@@ -2751,6 +2755,10 @@ export const messages = {
     "admin.moved.spaced": {
         text: "{count, plural, one {# edit} other {# edits}} of a text the old pack kept with spaces for line breaks moved to the game data's place of that text",
         description: "Admin tab, the move of old edits: edits made for a dictionary-only text whose game data text differs only by line breaks, moved to that place.",
+    },
+    "admin.moved.shared": {
+        text: "{count, plural, one {# edit} other {# edits}} moved to a shared entry of the textmap (a class, a base skill, a speaker's name)",
+        description: "Admin tab, the move of old edits: edits made for one place of a class, base skill or speaker's name, moved to the one textmap entry all those places share.",
     },
     "admin.moved.summary": {
         text: "{date}: {proposals} proposals for every place became {places}, one per place; {context} for one place moved to it; {approvals} approvals became {approvalPlaces} (“as in the game”: {same} the same text, {old} the old pack where the textmap has none, {outdated} outdated — the game shows another text, look at them); comments and notes {comments}, votes {votes}; not moved {unmoved}.",

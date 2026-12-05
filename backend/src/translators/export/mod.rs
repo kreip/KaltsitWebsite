@@ -208,7 +208,9 @@ pub async fn decisions(pool: &PgPool, review: bool) -> Result<Vec<Decision>, sql
                 s.story_id, s.ord, q.section, q.object_id, q.object_en, q.field, q.idx, q.note
          FROM ({from}) x
          LEFT JOIN translators.story_lines s ON s.server = $1 AND s.place_key = x.key
-         LEFT JOIN translators.text_places q ON q.server = $1 AND q.place_key = x.key
+         LEFT JOIN LATERAL (SELECT * FROM translators.text_places y
+                            WHERE y.server = $1 AND y.place_key = x.key
+                            ORDER BY y.section, y.object_id, y.ord LIMIT 1) q ON TRUE
          WHERE x.key NOT LIKE 'cn:%'
          ORDER BY x.key"
     ))

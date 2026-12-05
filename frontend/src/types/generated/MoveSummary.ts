@@ -80,4 +80,9 @@ unmoved: number,
  * Rows of a text the old pack kept apart (`text:<md5>`, line breaks as spaces)
  * moved to the game data's place of that text.
  */
-spaced: number, };
+spaced: number, 
+/**
+ * Rows keyed by a place's own key (`at:…`) moved to the textmap's key it has now (a shared
+ * entry: a class, a base skill, a speaker's name); a copy the same as one there merged into it.
+ */
+shared: number, };

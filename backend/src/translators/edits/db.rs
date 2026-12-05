@@ -94,7 +94,8 @@ async fn text_line(pool: &PgPool, key: &str) -> Result<Option<PlaceLine>, sqlx::
         "SELECT p.place_key, t.edit_key, CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, t.ru_old
          FROM translators.text_places p
          JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
-         WHERE p.server = $1 AND p.place_key = $2",
+         WHERE p.server = $1 AND p.place_key = $2
+         ORDER BY p.section, p.object_id, p.ord LIMIT 1",
     )
     .bind(SERVER)
     .bind(key)
@@ -260,7 +261,7 @@ pub async fn places_of_texts(
                         s.ru_game AS ru
                  FROM translators.story_lines s JOIN k ON k.en = s.edit_key WHERE s.server = $1
                  UNION ALL
-                 SELECT p.edit_key, p.place_key, NULL, NULL, NULL,
+                 SELECT DISTINCT ON (p.place_key) p.edit_key, p.place_key, NULL, NULL, NULL,
                         CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END
                  FROM translators.text_places p JOIN k ON k.en = p.edit_key
                  JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
@@ -316,7 +317,7 @@ pub async fn place_counts(
              SELECT edit_key, COUNT(*) AS n FROM translators.story_lines
              WHERE server = $1 AND edit_key = ANY($2) GROUP BY edit_key
              UNION ALL
-             SELECT edit_key, COUNT(*) FROM translators.text_places
+             SELECT edit_key, COUNT(DISTINCT COALESCE(place_key, '')) FROM translators.text_places
              WHERE server = $1 AND edit_key = ANY($2) GROUP BY edit_key
          ) x GROUP BY edit_key",
     )
@@ -384,6 +385,7 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
             key: r.place_key,
             approved: r.approved,
             tm: r.tm,
+            shared: 1,
             object_id: None,
             object_en: None,
             field: None,
@@ -394,15 +396,35 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
     let left = limit - i64::try_from(out.len()).unwrap_or(limit);
     if left > 0 {
         #[allow(clippy::type_complexity)]
-        let game: Vec<(String, String, String, String, i16, Option<String>, Option<String>, Option<String>, String, String, Option<String>, bool)> = sqlx::query_as(
-            // The textmap's translation at the place, where it has one; else the text's.
-            "SELECT p.section, p.object_id, p.object_en, p.field, p.idx, t.en,
-                    CASE WHEN p.tm_key IS NOT NULL THEN p.ru ELSE t.ru END, p.cn, p.note,
-                    COALESCE(p.place_key, p.edit_key), ap.text, p.tm_key IS NOT NULL
-             FROM translators.text_places p
-             LEFT JOIN translators.texts t ON t.server = p.server AND t.edit_key = p.edit_key
-             LEFT JOIN translators.approvals ap ON ap.edit_key = p.place_key AND ap.outdated_at IS NULL
-             WHERE p.server = $1 AND p.edit_key = $2 ORDER BY p.section, p.object_id, p.ord LIMIT $3",
+        let game: Vec<(
+            String,
+            String,
+            String,
+            String,
+            i16,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+            String,
+            Option<String>,
+            bool,
+            i64,
+        )> = sqlx::query_as(
+            // The textmap's translation at the place, where it has one; else the text's. The
+            // places of one shared entry (one key) once, the first of them, with their count.
+            "SELECT x.section, x.object_id, x.object_en, x.field, x.idx, t.en,
+                    CASE WHEN x.tm_key IS NOT NULL THEN x.ru ELSE t.ru END, x.cn, x.note,
+                    x.key, ap.text, x.tm_key IS NOT NULL, x.shared
+             FROM (SELECT DISTINCT ON (COALESCE(p.place_key, p.edit_key)) p.*,
+                          COALESCE(p.place_key, p.edit_key) AS key,
+                          COUNT(*) OVER (PARTITION BY COALESCE(p.place_key, p.edit_key)) AS shared
+                   FROM translators.text_places p
+                   WHERE p.server = $1 AND p.edit_key = $2
+                   ORDER BY COALESCE(p.place_key, p.edit_key), p.section, p.object_id, p.ord) x
+             LEFT JOIN translators.texts t ON t.server = x.server AND t.edit_key = x.edit_key
+             LEFT JOIN translators.approvals ap ON ap.edit_key = x.key AND ap.outdated_at IS NULL
+             ORDER BY x.section, x.object_id, x.ord LIMIT $3",
         )
         .bind(SERVER)
         .bind(key)
@@ -410,11 +432,26 @@ pub async fn places(pool: &PgPool, key: &str, limit: i64) -> Result<Vec<KeyPlace
         .fetch_all(pool)
         .await?;
         out.extend(game.into_iter().map(
-            |(section, object_id, object_en, field, idx, en, ru, cn, note, key, approved, tm)| {
+            |(
+                section,
+                object_id,
+                object_en,
+                field,
+                idx,
+                en,
+                ru,
+                cn,
+                note,
+                key,
+                approved,
+                tm,
+                shared,
+            )| {
                 KeyPlace {
                     key,
                     approved,
                     tm,
+                    shared: i32::try_from(shared).unwrap_or(i32::MAX),
                     section,
                     en,
                     ru_game: ru,

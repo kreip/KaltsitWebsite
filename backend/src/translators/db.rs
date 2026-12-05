@@ -298,6 +298,7 @@ impl Row {
             edit_key: r.place_key.unwrap_or_else(|| r.edit_key.clone()),
             text_key: r.edit_key,
             places: 1,
+            shared: 0,
             status: String::new(),
             variant_glossary: Vec::new(),
             level_texts: 0,

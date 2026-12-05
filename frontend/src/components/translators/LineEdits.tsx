@@ -916,6 +916,7 @@ export function PlacesPreview({
                                             t("places.itemBare", { story: p.storyId, n: p.ord + 1 })
                                         )}
                                         {here ? <span className="text-subtle-foreground"> · {t("places.here")}</span> : null}
+                                        {p.shared > 1 ? <span className="block text-warning-foreground">{t("shared.note", { count: p.shared })}</span> : null}
                                     </TableCell>
                                     <TableCell className={prose}>
                                         {p.ruGame ? <StoryText text={p.ruGame} nickname={nickname} /> : <span className="text-subtle-foreground">{p.tm ? t("ru.noTextmap") : t("ru.missing")}</span>}
@@ -1008,6 +1009,12 @@ function SpreadDialog({ place, places, text, nickname, onDone, t }: { place: Edi
             </DialogPopup>
         </Dialog>
     );
+}
+
+/** «Общая запись — изменится везде (N мест)»: one entry of the textmap many places show (a class, a base skill, a speaker's name). */
+export function SharedNote({ line, t }: { line: TranslatorLine; t: T }): React.ReactElement | null {
+    if (line.shared < 2) return null;
+    return <span className="text-warning-foreground text-xs">{t("shared.note", { count: line.shared })}</span>;
 }
 
 /** "Also in N other places" under the editor, with the table of places on demand, in the row (its links open a new tab: the draft stays). */
@@ -1196,6 +1203,7 @@ export function ProposalEditor({ line, place, initial, source, context, here = n
             {line.ruGameMatch === "lines" || line.en.includes("\n") ? <span className="text-subtle-foreground text-xs">{t("editor.wholeEntry")}</span> : null}
             {sameAsGame ? <span className="text-subtle-foreground text-xs">{t("editor.sameAsGame")}</span> : null}
             {line.levelTexts > 0 ? <span className="text-subtle-foreground text-xs">{t("levels.hint", { count: line.levelTexts })}</span> : null}
+            <SharedNote line={line} t={t} />
             <PlacesNote line={line} place={place} text={text} nickname={nickname} t={t} />
             <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={submit} disabled={!canSave}>

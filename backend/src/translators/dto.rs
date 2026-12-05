@@ -100,6 +100,9 @@ pub struct TranslatorLine {
     pub context_allowed: bool,
     /// Places holding the same English (story lines and fields of the game data), this one included.
     pub places: i32,
+    /// A shared entry of the textmap (a class, a subclass, a base skill, a speaker's name): how many
+    /// places show this one key — an edit here changes them all; 0 for a place of its own.
+    pub shared: i32,
     /// `unchecked`, `proposed`, `approved` or `outdated`.
     pub status: String,
     /// A story the EN client has not got yet: the line has no English and its edits stay out of the export.

@@ -34,6 +34,7 @@ function line(over: Partial<TranslatorLine>): TranslatorLine {
         editable: true,
         contextAllowed: true,
         places: 1,
+        shared: 0,
         status: "unchecked",
         variantGlossary: [],
         levelTexts: 0,

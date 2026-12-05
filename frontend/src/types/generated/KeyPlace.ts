@@ -56,4 +56,9 @@ export type KeyPlace = {
      * The place is an entry of the textmap (an empty game text: the textmap has no translation there).
      */
     tm: boolean;
+    /**
+     * Places showing this one entry of the textmap (a class, a base skill, a speaker's name:
+     * one entry for many places, listed once), this one included; 1 for a place of its own.
+     */
+    shared: number;
 };

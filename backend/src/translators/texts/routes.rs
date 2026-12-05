@@ -194,6 +194,7 @@ pub async fn object_lines(
         }
     }
     fill_level_counts(&state, &places, &mut lines).await?;
+    fill_shared(&state, &mut lines).await?;
     let edits = edits::attach_at(&state.db, &places, &mut lines, |_| false).await?;
     let owners: Vec<Option<&str>> = texts
         .iter()
@@ -298,6 +299,7 @@ fn text_line(hit: &TextHit) -> TranslatorLine {
         editable: status::editable(&hit.edit_key),
         context_allowed: false,
         places: hit.places,
+        shared: 0,
         status: String::new(),
         variant_glossary: Vec::new(),
         level_texts: 0,
@@ -394,6 +396,7 @@ pub async fn search_lines(
         }
     }
     fill_level_counts(&state, &places, &mut lines).await?;
+    fill_shared(&state, &mut lines).await?;
     let edits = edits::attach_at(&state.db, &places, &mut lines, |_| false).await?;
     // A found text is its first operator's, as «Where» names its place.
     let owners: Vec<Option<&str>> = hits
@@ -505,6 +508,35 @@ async fn fill_level_counts(
     for (l, p) in lines.iter_mut().zip(places) {
         if p.is_text() {
             l.level_texts = counts.get(&l.text_key).copied().unwrap_or(0);
+        }
+    }
+    Ok(())
+}
+
+/// How many places show each line's key, when it is a shared entry of the textmap
+/// (`TranslatorLine::shared`).
+async fn fill_shared(state: &AppState, lines: &mut [TranslatorLine]) -> Result<(), ApiError> {
+    let keys: Vec<String> = lines
+        .iter()
+        .filter(|l| l.tm_key.is_some())
+        .map(|l| l.edit_key.clone())
+        .collect();
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let counts: std::collections::HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
+        "SELECT place_key, COUNT(*) FROM translators.text_places
+         WHERE server = $1 AND place_key = ANY($2) GROUP BY place_key HAVING COUNT(*) > 1",
+    )
+    .bind(SERVER)
+    .bind(&keys)
+    .fetch_all(&state.db)
+    .await?
+    .into_iter()
+    .collect();
+    for l in lines {
+        if let Some(&n) = counts.get(&l.edit_key) {
+            l.shared = i32::try_from(n).unwrap_or(i32::MAX);
         }
     }
     Ok(())

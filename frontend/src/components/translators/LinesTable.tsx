@@ -57,6 +57,7 @@ import {
     placeVotes,
     proposalsAt,
     quotesAt,
+    SharedNote,
     StatusDot,
     TONE,
     Toned,
@@ -337,6 +338,7 @@ function FoldedRuCell({ line, analysis, place, nickname, edits, find = null, her
                 {line.editable ? null : <SystemChecked outside={outside} t={t} />}
             </div>
             {old ? <InlineVariant tone={TONE.dict} label={t("hints.old")} text={old} nickname={nickname} marks={oldCheck ? <Marks check={oldCheck} recommended={false} t={t} /> : null} /> : null}
+            <SharedNote line={line} t={t} />
             <Terms terms={line.terms} onlyMissing t={t} />
         </div>
     );
@@ -463,6 +465,7 @@ function FullRuCell({ line, analysis, place, nickname, showVariants, showDiff, e
                 </span>
             ) : null}
             {line.ruGameMatch === "lines" ? <span className="text-subtle-foreground text-xs">{t("ru.lineByLine")}</span> : null}
+            {editor === null ? <SharedNote line={line} t={t} /> : null}
             <Terms terms={line.terms} t={t} />
             {settled ? null : (
                 <Proposals {...notes} nickname={nickname} compare={showDiff} ruGame={line.ruGame} levelTexts={line.levelTexts} marks={(p) => marks(`proposal:${p.id}`)} onEdit={(p) => onEditor({ kind: "proposal", text: p.text, source: isVariantSource(p.source) ? p.source : "own", context: p.context, here: p.here })} />

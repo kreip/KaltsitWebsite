@@ -49,6 +49,10 @@ pub struct GamePlace {
     /// For a dictionary entry with a skill level's numbers put in: the entry
     /// (its edit key) of the skill's description template it was made from.
     pub of_key: Option<String>,
+    /// The textmap's key of this very text, when the game data names its record: a
+    /// class's (`string_map:CHARACTER_PROFESSION_CASTER`), a subclass's, a base skill's —
+    /// one entry the places of many operators share. The import gives every such place that key.
+    pub tm_hint: Option<String>,
 }
 
 pub(super) fn read(dir: &Path, table: &str) -> Option<Value> {
@@ -121,7 +125,27 @@ impl Object<'_> {
             note: note.to_owned(),
             text: text.to_owned(),
             of_key: None,
+            tm_hint: None,
         });
+    }
+
+    /// A text whose textmap entry the game data names (`GamePlace::tm_hint`).
+    fn hinted(
+        &mut self,
+        section: &'static str,
+        field: &'static str,
+        idx: i16,
+        note: &str,
+        text: Option<&str>,
+        hint: String,
+    ) {
+        let before = self.out.len();
+        self.noted(section, field, idx, note, text);
+        if self.out.len() > before
+            && let Some(p) = self.out.last_mut()
+        {
+            p.tm_hint = Some(hint);
+        }
     }
 }
 
@@ -280,14 +304,27 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
         let mut o = Object { out, id, name };
         o.add(OPERATORS, "name", 0, Some(name));
         o.add(OPERATORS, "appellation", 0, text(c, "Appellation"));
-        o.add(
-            OPERATORS,
-            "class",
-            0,
-            text(c, "Profession").and_then(class_name),
-        );
-        if let Some(sub) = text(c, "SubProfessionId").and_then(|s| subclasses.get(s)) {
-            o.add(OPERATORS, "subclass", 0, text(sub, "SubProfessionName"));
+        if let Some(profession) = text(c, "Profession") {
+            o.hinted(
+                OPERATORS,
+                "class",
+                0,
+                "",
+                class_name(profession),
+                format!("string_map:CHARACTER_PROFESSION_{profession}"),
+            );
+        }
+        if let Some((sub_id, sub)) =
+            text(c, "SubProfessionId").and_then(|s| subclasses.get(s).map(|sub| (s, sub)))
+        {
+            o.hinted(
+                OPERATORS,
+                "subclass",
+                0,
+                "",
+                text(sub, "SubProfessionName"),
+                format!("uniequip_table:subProfDict:{sub_id}:subProfessionName"),
+            );
         }
         for (i, tag) in list(c, "TagList").enumerate() {
             o.noted(OPERATORS, "tag", 0, &format!("N{}", i + 1), tag.as_str());
@@ -407,21 +444,25 @@ fn operators(dir: &Path, out: &mut Vec<GamePlace>) {
         if let Some(base) = base_chars.get(id) {
             for (i, slot) in list(base, "BuffChar").enumerate() {
                 for data in list(slot, "BuffData") {
-                    if let Some(buff) = text(data, "BuffId").and_then(|k| buffs.get(k)) {
+                    if let Some((buff_id, buff)) =
+                        text(data, "BuffId").and_then(|k| buffs.get(k).map(|buff| (k, buff)))
+                    {
                         let note = unlock_note(data);
-                        o.noted(
+                        o.hinted(
                             OPERATORS,
                             "base.name",
                             number(i),
                             &note,
                             text(buff, "BuffName"),
+                            format!("building_data:buffs:{buff_id}:buffName"),
                         );
-                        o.noted(
+                        o.hinted(
                             OPERATORS,
                             "base.description",
                             number(i),
                             &note,
                             text(buff, "Description"),
+                            format!("building_data:buffs:{buff_id}:description"),
                         );
                     }
                 }
@@ -643,10 +684,9 @@ pub fn cn_texts(en: &[GamePlace], cn: &[GamePlace]) -> Vec<Option<String>> {
             continue;
         };
         let same_shape = members.len() == cands.len()
-            && members
-                .iter()
-                .zip(cands)
-                .all(|(&i, c)| en[i].note == c.note || (en[i].note.is_empty() && c.note.is_empty()));
+            && members.iter().zip(cands).all(|(&i, c)| {
+                en[i].note == c.note || (en[i].note.is_empty() && c.note.is_empty())
+            });
         for (pos, &i) in members.iter().enumerate() {
             if same_shape {
                 out[i] = Some(cands[pos].text.clone());
@@ -912,6 +952,7 @@ mod tests {
             note: note.into(),
             text: text.into(),
             of_key: None,
+            tm_hint: None,
         };
         let en = vec![
             place("name", 0, "", "Amiya"),

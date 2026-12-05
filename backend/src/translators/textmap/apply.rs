@@ -28,7 +28,7 @@ use super::{Address, Entry, StoryKind, key_kind};
 use crate::translators::import::StoryLines;
 use crate::translators::import::lines::{Line, Matcher};
 use crate::translators::texts::gamedata::{OTHER, STORY};
-use crate::translators::texts::{NAME_BY_CODE, levels};
+use crate::translators::texts::{NAME_BY_CODE, SPEAKER, levels};
 use crate::translators::texts::{TextPlace, TextRow, Texts};
 
 /// The field of a place named by a textmap key alone (`object_id` the table, `note` the rest of the key).
@@ -116,6 +116,10 @@ pub struct TextmapSummary {
     /// `note` entries (the names of an interlude's pictures: `bg_black`, `cutin_char_18`): nothing
     /// to translate, so no line and no edit; the export leaves them as they are.
     pub hidden_notes: usize,
+    /// Shared entries: one entry of the textmap many places show (a class, a subclass, a base
+    /// skill, a speaker's name) — the entries, and the places that took one as their key.
+    pub shared_keys: usize,
+    pub shared_places: usize,
     pub examples: Vec<TmExample>,
 }
 
@@ -216,6 +220,20 @@ fn index(entries: &[Entry]) -> Index {
         }
     }
     ix
+}
+
+/// The entry a place shares with others, when it is one: a speaker's name (the textmap's
+/// `story:speaker:` entry of that name, at every scene the name speaks in), or the entry the
+/// game data names (`TextPlace::tm_hint`: a class, a subclass, a base skill).
+fn shared_entry(p: &TextPlace, cands: &[usize], entries: &[Entry]) -> Option<usize> {
+    if p.field == SPEAKER {
+        return cands
+            .iter()
+            .copied()
+            .find(|&i| super::address(&entries[i].key) == Some(Address::Speaker));
+    }
+    let hint = p.tm_hint.as_deref()?;
+    cands.iter().copied().find(|&i| entries[i].key == hint)
 }
 
 /// A choice's option's entry: the one of its line with its English (spacing aside), else,
@@ -599,6 +617,8 @@ pub fn apply(
         }
     }
     let mut twins: Vec<(String, String)> = Vec::new();
+    // The places of each shared entry (`shared_entry`).
+    let mut shared: HashMap<String, usize> = HashMap::new();
 
     // The list of every text.
     let mut places_of: HashMap<String, Vec<usize>> = HashMap::new();
@@ -626,6 +646,7 @@ pub fn apply(
             cn: Some(e.cn.clone()).filter(|c| !c.trim().is_empty()),
             tm_key: Some(e.key.clone()),
             ru: e.ru().map(str::to_owned),
+            tm_hint: None,
         });
         *ord += 1;
     };
@@ -681,8 +702,20 @@ pub fn apply(
                 .or_default()
                 .matched += 1;
         }
-        // Each game data place: the entry of its record, else the next one.
-        let mut left: Vec<usize> = cands.clone();
+        // Each game data place: the entry of its record, else the next one; a shared
+        // entry (`shared_entry`) only for the places that name it.
+        let named: HashSet<usize> = places_of
+            .get(&row.edit_key)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|&pi| shared_entry(&texts.places[pi], &cands, entries))
+            .collect();
+        let mut left: Vec<usize> = cands
+            .iter()
+            .copied()
+            .filter(|i| !named.contains(i))
+            .collect();
         // A skill's levels with this English: the first one's place stands for the others.
         let mut groups: HashMap<String, String> = HashMap::new();
         let mut places = 0i64;
@@ -692,6 +725,23 @@ pub fn apply(
             .unwrap_or_default()
         {
             let p = &mut texts.places[pi];
+            // One entry many places show: every place of it is that one entry.
+            if let Some(i) = shared_entry(p, &cands, entries) {
+                let e = &entries[i];
+                p.tm_key = Some(e.key.clone());
+                p.ru = e.ru().map(str::to_owned);
+                if p.cn.is_none() && !e.cn.trim().is_empty() {
+                    p.cn = Some(e.cn.clone());
+                }
+                let n = shared.entry(e.key.clone()).or_default();
+                *n += 1;
+                // The text's places count its edit's places: the entry's are one.
+                if *n > 1 {
+                    places -= 1;
+                }
+                s.places_with_key += 1;
+                continue;
+            }
             if p.section == STORY {
                 continue;
             }
@@ -823,6 +873,8 @@ pub fn apply(
             s.texts_old_only += 1;
         }
     }
+    s.shared_keys = shared.values().filter(|&&n| n > 1).count();
+    s.shared_places = shared.values().filter(|&&n| n > 1).sum();
     let mut keep = drop_place.into_iter();
     texts.places.retain(|_| !keep.next().unwrap_or(false));
     texts.places.extend(new_places);
@@ -860,6 +912,47 @@ mod tests {
             None
         );
         assert_eq!(level_group("character_table:char_002_amiya:name"), None);
+    }
+
+    #[test]
+    fn a_shared_entry_is_the_one_the_place_names() {
+        let entry = |key: &str| Entry {
+            key: key.to_owned(),
+            en: "Caster".to_owned(),
+            ..Entry::default()
+        };
+        let entries = vec![
+            entry("enemy_handbook_table:enemyData:enemy_1011_wizard:name"),
+            entry("string_map:CHARACTER_PROFESSION_CASTER"),
+            entry("story:speaker:6e66568583d15b8f"),
+        ];
+        let cands = [0, 1, 2];
+        let place = |field: &str, hint: Option<&str>| TextPlace {
+            edit_key: "Caster".to_owned(),
+            section: "operators",
+            object_id: "char_002_amiya".to_owned(),
+            object_en: "Amiya".to_owned(),
+            field: field.to_owned(),
+            idx: 0,
+            note: String::new(),
+            ord: 0,
+            of_key: None,
+            cn: None,
+            tm_key: None,
+            ru: None,
+            tm_hint: hint.map(str::to_owned),
+        };
+        let class = place("class", Some("string_map:CHARACTER_PROFESSION_CASTER"));
+        assert_eq!(shared_entry(&class, &cands, &entries), Some(1));
+        // The game data names an entry the textmap lacks: no shared one.
+        let other = place("class", Some("string_map:CHARACTER_PROFESSION_TOKEN"));
+        assert_eq!(shared_entry(&other, &cands, &entries), None);
+        assert_eq!(shared_entry(&place("name", None), &cands, &entries), None);
+        // A speaker's name: the speaker's entry.
+        assert_eq!(
+            shared_entry(&place(SPEAKER, None), &cands, &entries),
+            Some(2)
+        );
     }
 
     #[test]
