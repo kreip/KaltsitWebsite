@@ -144,7 +144,6 @@
     "spread.apply": "Заменить {count, plural, one {в # месте} few {в # местах} many {в # местах} other {в # места}}",
     "spread.done": "Предложено ещё {count, plural, one {в # месте} few {в # местах} many {в # местах} other {в # места}}",
     "spread.failed": "Не удалось записать предложения",
-    "places.note": "Эта строка есть ещё {count, plural, one {в # месте} few {в # местах} many {в # местах} other {в # места}}: правка подействует везде.",
     "shared.note": "Общая запись — изменится везде ({count, plural, one {# место} few {# места} many {# мест} other {# места}})",
     "places.show": "Показать места",
     "places.load": "Не удалось загрузить места этой строки.",

@@ -496,10 +496,6 @@ export const messages = {
         text: "Could not write the proposals",
         description: "Error toast of the dialog «replace it there too».",
     },
-    "places.note": {
-        text: "This line also stands in {count, plural, one {# other place} other {# other places}}: the edit applies to all.",
-        description: "Warning under the editor when the same dictionary entry appears elsewhere in the story.",
-    },
     "shared.note": {
         text: "Shared entry: changes everywhere ({count, plural, one {# place} other {# places}})",
         description: "Under a text of a card, in the editor and in the list of places: one entry of the textmap many places show (a class, a base skill, a speaker's name), so an edit changes all of them.",

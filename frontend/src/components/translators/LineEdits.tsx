@@ -1017,13 +1017,13 @@ export function SharedNote({ line, t }: { line: TranslatorLine; t: T }): React.R
     return <span className="text-warning-foreground text-xs">{t("shared.note", { count: line.shared })}</span>;
 }
 
-/** "Also in N other places" under the editor, with the table of places on demand, in the row (its links open a new tab: the draft stays). */
-function PlacesNote({ line, place, text, nickname, t }: { line: TranslatorLine; place: EditPlace; text: string; nickname: string; t: T }): React.ReactElement | null {
-    if (line.places < 2) return null;
+/** Under the editor of a shared entry: «Общая запись — изменится везде (N мест)», with the list of its places on demand (its links open a new tab: the draft stays). */
+function SharedPlaces({ line, place, text, nickname, t }: { line: TranslatorLine; place: EditPlace; text: string; nickname: string; t: T }): React.ReactElement | null {
+    if (line.shared < 2) return null;
     return (
         <Collapsible>
-            <span className="flex flex-wrap items-center gap-1 text-warning-foreground text-xs">
-                {t("places.note", { count: line.places - 1 })}
+            <span className="flex flex-wrap items-center gap-1 text-xs">
+                <SharedNote line={line} t={t} />
                 <CollapsibleTrigger render={<Button variant="link" size="xs" className="h-auto px-0 text-xs" />}>{t("places.show")}</CollapsibleTrigger>
             </span>
             <CollapsiblePanel className="pt-1">
@@ -1203,8 +1203,7 @@ export function ProposalEditor({ line, place, initial, source, context, here = n
             {line.ruGameMatch === "lines" || line.en.includes("\n") ? <span className="text-subtle-foreground text-xs">{t("editor.wholeEntry")}</span> : null}
             {sameAsGame ? <span className="text-subtle-foreground text-xs">{t("editor.sameAsGame")}</span> : null}
             {line.levelTexts > 0 ? <span className="text-subtle-foreground text-xs">{t("levels.hint", { count: line.levelTexts })}</span> : null}
-            <SharedNote line={line} t={t} />
-            <PlacesNote line={line} place={place} text={text} nickname={nickname} t={t} />
+            <SharedPlaces line={line} place={place} text={text} nickname={nickname} t={t} />
             <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={submit} disabled={!canSave}>
                     {save.isPending ? <Spinner /> : null}
