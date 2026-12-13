@@ -223,14 +223,23 @@ pub async fn tracker(
     .into_iter()
     .collect();
     let group_names: Vec<String> = gd.story_reviews.values().map(|g| g.name.clone()).collect();
-    let names: Vec<TrackerName> = sqlx::query_as::<_, (String, String)>(
-        "SELECT en, ru FROM translators.names_ru WHERE en = ANY($1) ORDER BY en",
+    // The team's names first: the sheet «Трекер сюжетов», then a glossary term written as the
+    // group's name (an event named after a place or a person); else the old pack's name.
+    let names: Vec<TrackerName> = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT g.en, COALESCE(
+             (SELECT t.ru FROM translators.glossary_titles t WHERE t.en = g.en),
+             (SELECT t.ru FROM translators.glossary_terms t
+              WHERE lower(t.en) = lower(g.en) AND NOT t.from_sova ORDER BY t.sheet, t.row_no LIMIT 1),
+             (SELECT r.ru FROM translators.names_ru r WHERE r.en = g.en))
+         FROM (SELECT DISTINCT unnest($1::text[]) AS en) g
+         WHERE g.en <> ''
+         ORDER BY g.en",
     )
     .bind(&group_names)
     .fetch_all(&state.db)
     .await?
     .into_iter()
-    .map(|(en, ru)| TrackerName { en, ru })
+    .filter_map(|(en, ru): (String, Option<String>)| ru.map(|ru| TrackerName { en, ru }))
     .collect();
     let changes =
         sqlx::query_as::<_, (i64, String, String, Option<uuid::Uuid>, Option<String>)>(&format!(

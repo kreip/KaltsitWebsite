@@ -116,12 +116,19 @@ async fn refresh_inner(pool: &PgPool, http: &reqwest::Client) -> anyhow::Result<
         return Err(RefreshError::Forbidden.into());
     }
     let sha = hex::encode(Sha256::digest(&bytes));
-    let mut terms = tokio::task::spawn_blocking(move || parse::parse(&bytes))
-        .await?
-        .map_err(|e| match e.downcast::<parse::ParseError>() {
-            Ok(p) => RefreshError::Changed(p.to_string()).into(),
-            Err(e) => e,
-        })?;
+    let (terms, titles) = tokio::task::spawn_blocking(move || {
+        // The groups' names are an extra: a sheet that does not read leaves them as they were.
+        let titles = parse::story_titles(&bytes)
+            .inspect_err(|e| tracing::warn!(error = %e, "glossary: «Трекер сюжетов» unread"))
+            .ok();
+        parse::parse(&bytes).map(|terms| (terms, titles))
+    })
+    .await?
+    .map_err(|e| match e.downcast::<parse::ParseError>() {
+        Ok(p) => RefreshError::Changed(p.to_string()).into(),
+        Err(e) => e,
+    })?;
+    let mut terms = terms;
     if terms.is_empty() {
         return Err(RefreshError::Changed("no terms".into()).into());
     }
@@ -186,6 +193,21 @@ async fn refresh_inner(pool: &PgPool, http: &reqwest::Client) -> anyhow::Result<
                 .push_bind(at);
         });
         qb.build().execute(&mut *tx).await?;
+    }
+    if let Some(titles) = &titles {
+        sqlx::query("DELETE FROM translators.glossary_titles")
+            .execute(&mut *tx)
+            .await?;
+        if !titles.is_empty() {
+            let mut qb: QueryBuilder<Postgres> =
+                QueryBuilder::new("INSERT INTO translators.glossary_titles (en, ru, row_no) ");
+            qb.push_values(titles, |mut b, t| {
+                b.push_bind(&t.en)
+                    .push_bind(&t.ru)
+                    .push_bind(i32::try_from(t.row).unwrap_or(0));
+            });
+            qb.build().execute(&mut *tx).await?;
+        }
     }
     sqlx::query(
         "INSERT INTO translators.glossary_meta (id, fetched_at, sha256, attempted_at, last_error) VALUES (1, NOW(), $1, NOW(), NULL)

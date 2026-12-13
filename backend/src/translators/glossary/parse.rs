@@ -191,6 +191,73 @@ fn pairs(en: &str, ru: &str, split_commas: bool) -> Vec<(String, String)> {
     out
 }
 
+/// A story group's Russian name from the sheet «Трекер сюжетов».
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoryTitle {
+    /// The group's name as the game writes it: «Evil Time Part 1».
+    pub en: String,
+    pub ru: String,
+    /// 1-based row in the sheet.
+    pub row: u32,
+}
+
+/// The sheet with the story groups' Russian names.
+const TITLES_SHEET: &str = "трекер сюжетов";
+
+/// `Episode 9: Stormwatch` → `Stormwatch`; `Эпизод 9: Штормовой дозор` → `Штормовой дозор`;
+/// a name without such a head stays whole («Ideal City: Endless Carnival»).
+fn without_episode(s: &str) -> &str {
+    let Some((head, rest)) = s.split_once(':') else {
+        return s;
+    };
+    let head = head.trim();
+    let numbered = |word: &str| {
+        head.strip_prefix(word)
+            .is_some_and(|n| !n.trim().is_empty() && n.trim().chars().all(|c| c.is_ascii_digit()))
+    };
+    if head == "Prologue" || head == "Пролог" || numbered("Episode ") || numbered("Эпизод ")
+    {
+        rest.trim()
+    } else {
+        s
+    }
+}
+
+/// The groups' Russian names from «Трекер сюжетов»: a row with the English in A and the
+/// Russian in B (a row without B — an event the team has not named — is skipped). Of two
+/// Russian variants written «А | Б», the first. No such sheet — none.
+pub fn story_titles(xlsx: &[u8]) -> anyhow::Result<Vec<StoryTitle>> {
+    let mut book: Xlsx<_> = Xlsx::new(Cursor::new(xlsx))?;
+    let Some(sheet) = book
+        .sheet_names()
+        .into_iter()
+        .find(|s| s.trim().to_lowercase() == TITLES_SHEET)
+    else {
+        return Ok(Vec::new());
+    };
+    let range = book.worksheet_range(&sheet)?;
+    let first_row = range.start().map_or(0, |(r, _)| r);
+    let mut out: Vec<StoryTitle> = Vec::new();
+    for (i, row) in range.rows().enumerate() {
+        let (en, ru) = (cell(row, 0), cell(row, 1));
+        let ru = ru.split(" | ").next().unwrap_or_default().trim().to_owned();
+        if en.is_empty() || ru.is_empty() {
+            continue;
+        }
+        let en = without_episode(&en).to_owned();
+        let ru = without_episode(&ru).to_owned();
+        if en.is_empty() || ru.is_empty() || out.iter().any(|t| t.en == en) {
+            continue;
+        }
+        out.push(StoryTitle {
+            en,
+            ru,
+            row: first_row + u32::try_from(i).unwrap_or(0) + 1,
+        });
+    }
+    Ok(out)
+}
+
 /// The workbook is not the glossary the site knows.
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
@@ -325,6 +392,29 @@ mod tests {
     }
 
     #[test]
+    fn a_chapter_is_named_without_its_episode() {
+        assert_eq!(without_episode("Episode 9: Stormwatch"), "Stormwatch");
+        assert_eq!(
+            without_episode("Prologue: Evil Time Part 1"),
+            "Evil Time Part 1"
+        );
+        assert_eq!(
+            without_episode("Эпизод 14: Маяк милосердия"),
+            "Маяк милосердия"
+        );
+        assert_eq!(
+            without_episode("Пролог: Смутные времена (Часть 1)"),
+            "Смутные времена (Часть 1)"
+        );
+        assert_eq!(
+            without_episode("Ideal City: Endless Carnival"),
+            "Ideal City: Endless Carnival"
+        );
+        assert_eq!(without_episode("Episode X: Y"), "Episode X: Y");
+        assert_eq!(without_episode("Babel"), "Babel");
+    }
+
+    #[test]
     fn sheets_are_found_by_name_and_prefix() {
         assert!(rule_for("Игровые персонажи").is_some());
         assert!(rule_for("Украдено у Совы, посмотреть, чт").is_some_and(|r| r.from_sova));
@@ -340,7 +430,11 @@ mod real_file {
     #[ignore = "needs TRANSLATORS_GLOSSARY_XLSX"]
     fn parses_the_real_export() {
         let path = std::env::var("TRANSLATORS_GLOSSARY_XLSX").unwrap();
-        let terms = super::parse(&std::fs::read(path).unwrap()).unwrap();
+        let bytes = std::fs::read(path).unwrap();
+        for t in super::story_titles(&bytes).unwrap() {
+            eprintln!("{} → {} (row {})", t.en, t.ru, t.row);
+        }
+        let terms = super::parse(&bytes).unwrap();
         let mut by_sheet = std::collections::BTreeMap::<&str, usize>::new();
         for t in &terms {
             *by_sheet.entry(t.sheet.as_str()).or_default() += 1;
