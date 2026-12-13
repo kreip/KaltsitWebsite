@@ -27415,6 +27415,8 @@
         "required": [
           "sheetUrl",
           "refreshing",
+          "sheetsFound",
+          "sheetsMissing",
           "terms"
         ],
         "properties": {
@@ -27448,6 +27450,20 @@
           "sheetUrl": {
             "type": "string",
             "description": "The Google Sheet, to open and edit it."
+          },
+          "sheetsFound": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every sheet of the workbook at the last successful download, in its order."
+          },
+          "sheetsMissing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sheets the site reads that the last download did not find (renamed or deleted):\ntheir rows are not in the glossary."
           },
           "terms": {
             "type": "array",

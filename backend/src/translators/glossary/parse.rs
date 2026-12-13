@@ -17,9 +17,15 @@ use calamine::{Data, Reader, Xlsx};
 /// How a sheet is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SheetRule {
-    /// Lower-case name, or prefix when `prefix`.
-    name: &'static str,
+    /// The sheet's name as the team writes it, for «лист … не найден».
+    title: &'static str,
+    /// Lower-case names (the current one first, then the ones it had before), or prefixes when `prefix`.
+    names: &'static [&'static str],
     prefix: bool,
+    /// A sheet the team may drop (Sova's): not missing when absent.
+    optional: bool,
+    /// The characters sheet: a real name beside some call signs, in C and D.
+    real_names: bool,
     /// Terms match only with the case as written (names, classes, races).
     case_sensitive: bool,
     from_sova: bool,
@@ -33,7 +39,10 @@ struct SheetRule {
 
 const SHEETS: &[SheetRule] = &[
     SheetRule {
-        name: "игровые персонажи",
+        title: "Игровые персонажи",
+        names: &["игровые персонажи"],
+        optional: false,
+        real_names: true,
         prefix: false,
         case_sensitive: true,
         from_sova: false,
@@ -43,7 +52,10 @@ const SHEETS: &[SheetRule] = &[
         cn: None,
     },
     SheetRule {
-        name: "классы и подклассы",
+        title: "Классы и подклассы",
+        names: &["классы и подклассы"],
+        optional: false,
+        real_names: false,
         prefix: false,
         case_sensitive: true,
         from_sova: false,
@@ -53,7 +65,10 @@ const SHEETS: &[SheetRule] = &[
         cn: Some(3),
     },
     SheetRule {
-        name: "расы и не только",
+        title: "Расы и не только",
+        names: &["расы и не только"],
+        optional: false,
+        real_names: false,
         prefix: false,
         case_sensitive: true,
         from_sova: false,
@@ -63,7 +78,10 @@ const SHEETS: &[SheetRule] = &[
         cn: None,
     },
     SheetRule {
-        name: "различные термины",
+        title: "Термины и прочее",
+        names: &["термины и прочее", "различные термины"],
+        optional: false,
+        real_names: false,
         prefix: false,
         case_sensitive: false,
         from_sova: false,
@@ -73,7 +91,10 @@ const SHEETS: &[SheetRule] = &[
         cn: None,
     },
     SheetRule {
-        name: "организации",
+        title: "Имена (NPC) и прочее",
+        names: &["имена (npc) и прочее"],
+        optional: false,
+        real_names: false,
         prefix: false,
         case_sensitive: true,
         from_sova: false,
@@ -83,7 +104,10 @@ const SHEETS: &[SheetRule] = &[
         cn: None,
     },
     SheetRule {
-        name: "страны, города и локации",
+        title: "Организации",
+        names: &["организации"],
+        optional: false,
+        real_names: false,
         prefix: false,
         case_sensitive: true,
         from_sova: false,
@@ -93,7 +117,23 @@ const SHEETS: &[SheetRule] = &[
         cn: None,
     },
     SheetRule {
-        name: "украдено у совы",
+        title: "Страны, города и локации",
+        names: &["страны, города и локации"],
+        optional: false,
+        real_names: false,
+        prefix: false,
+        case_sensitive: true,
+        from_sova: false,
+        plural: None,
+        note: None,
+        comment: Some(2),
+        cn: None,
+    },
+    SheetRule {
+        title: "Украдено у Совы",
+        names: &["украдено у совы"],
+        optional: true,
+        real_names: false,
         prefix: true,
         case_sensitive: true,
         from_sova: true,
@@ -156,12 +196,51 @@ pub fn split_bracket(s: &str) -> (String, Option<String>) {
 fn rule_for(sheet: &str) -> Option<SheetRule> {
     let lower = sheet.trim().to_lowercase();
     SHEETS.iter().copied().find(|r| {
-        if r.prefix {
-            lower.starts_with(r.name)
-        } else {
-            lower == r.name
-        }
+        r.names.iter().any(|name| {
+            if r.prefix {
+                lower.starts_with(name)
+            } else {
+                lower == *name
+            }
+        })
     })
+}
+
+/// Which sheets the workbook has, and which of the ones the site reads it lacks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SheetCheck {
+    /// Every sheet of the workbook, in its order.
+    pub found: Vec<String>,
+    /// The sheets the site reads (the glossary's and «Трекер сюжетов») that are not there,
+    /// as the team writes them: renamed or deleted, so their rows are not read.
+    pub missing: Vec<String>,
+}
+
+/// [`SheetCheck`] over the sheets' names.
+pub fn check_names(found: Vec<String>) -> SheetCheck {
+    let mut missing: Vec<String> = SHEETS
+        .iter()
+        .filter(|r| !r.optional && !found.iter().any(|f| rule_for(f) == Some(**r)))
+        .map(|r| r.title.to_owned())
+        .collect();
+    if !found
+        .iter()
+        .any(|f| f.trim().to_lowercase() == TITLES_SHEET)
+    {
+        missing.push("Трекер сюжетов".to_owned());
+    }
+    SheetCheck { found, missing }
+}
+
+/// [`SheetCheck`] of the xlsx bytes.
+pub fn check_sheets(xlsx: &[u8]) -> anyhow::Result<SheetCheck> {
+    let book: Xlsx<_> = Xlsx::new(Cursor::new(xlsx))?;
+    Ok(check_names(
+        book.sheet_names()
+            .into_iter()
+            .map(|s| s.trim().to_owned())
+            .collect(),
+    ))
 }
 
 /// Every English key of a cell with the Russian each one gets.
@@ -321,7 +400,7 @@ pub fn parse(xlsx: &[u8]) -> anyhow::Result<Vec<Term>> {
                 });
             }
             // The characters sheet carries a real name beside some call signs.
-            if rule.name == "игровые персонажи" {
+            if rule.real_names {
                 let (real_en, real_ru) = (cell(row, 2), cell(row, 3));
                 if !real_en.is_empty() && !real_ru.is_empty() {
                     let (key, qualifier) = split_bracket(&real_en);
@@ -421,6 +500,37 @@ mod tests {
         assert!(rule_for("Трекер сюжетов").is_none());
         assert!(rule_for("ТыВы").is_none());
         assert!(rule_for("Различные термины").is_some_and(|r| !r.case_sensitive));
+        assert!(rule_for("Термины и прочее").is_some_and(|r| !r.case_sensitive));
+        assert!(rule_for("Имена (NPC) и прочее").is_some_and(|r| r.case_sensitive));
+    }
+
+    #[test]
+    fn a_renamed_sheet_is_missing() {
+        let names = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let all = names(&[
+            "Трекер сюжетов",
+            "Игровые персонажи",
+            "Расы и не только",
+            "Имена (NPC) и прочее",
+            "Термины и прочее",
+            "Организации",
+            "Страны, города и локации",
+            "Классы и подклассы",
+        ]);
+        assert!(check_names(all.clone()).missing.is_empty());
+        // The old name of the terms' sheet still reads; Sova's sheet may go.
+        let mut old = all.clone();
+        old[4] = "Различные термины".into();
+        assert!(check_names(old).missing.is_empty());
+        let mut renamed = all;
+        renamed[3] = "Имена NPC".into();
+        renamed[0] = "Трекер".into();
+        let check = check_names(renamed);
+        assert_eq!(
+            check.missing,
+            names(&["Имена (NPC) и прочее", "Трекер сюжетов"])
+        );
+        assert_eq!(check.found[3], "Имена NPC");
     }
 }
 
@@ -431,6 +541,7 @@ mod real_file {
     fn parses_the_real_export() {
         let path = std::env::var("TRANSLATORS_GLOSSARY_XLSX").unwrap();
         let bytes = std::fs::read(path).unwrap();
+        eprintln!("{:?}", super::check_sheets(&bytes).unwrap());
         for t in super::story_titles(&bytes).unwrap() {
             eprintln!("{} → {} (row {})", t.en, t.ru, t.row);
         }

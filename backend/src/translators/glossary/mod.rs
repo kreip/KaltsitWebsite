@@ -116,12 +116,13 @@ async fn refresh_inner(pool: &PgPool, http: &reqwest::Client) -> anyhow::Result<
         return Err(RefreshError::Forbidden.into());
     }
     let sha = hex::encode(Sha256::digest(&bytes));
-    let (terms, titles) = tokio::task::spawn_blocking(move || {
+    let (terms, titles, sheets) = tokio::task::spawn_blocking(move || {
         // The groups' names are an extra: a sheet that does not read leaves them as they were.
         let titles = parse::story_titles(&bytes)
             .inspect_err(|e| tracing::warn!(error = %e, "glossary: «Трекер сюжетов» unread"))
             .ok();
-        parse::parse(&bytes).map(|terms| (terms, titles))
+        let sheets = parse::check_sheets(&bytes)?;
+        parse::parse(&bytes).map(|terms| (terms, titles, sheets))
     })
     .await?
     .map_err(|e| match e.downcast::<parse::ParseError>() {
@@ -210,14 +211,21 @@ async fn refresh_inner(pool: &PgPool, http: &reqwest::Client) -> anyhow::Result<
         }
     }
     sqlx::query(
-        "INSERT INTO translators.glossary_meta (id, fetched_at, sha256, attempted_at, last_error) VALUES (1, NOW(), $1, NOW(), NULL)
-         ON CONFLICT (id) DO UPDATE SET fetched_at = NOW(), sha256 = $1, attempted_at = NOW(), last_error = NULL",
+        "INSERT INTO translators.glossary_meta (id, fetched_at, sha256, attempted_at, last_error, sheets_found, sheets_missing)
+         VALUES (1, NOW(), $1, NOW(), NULL, $2, $3)
+         ON CONFLICT (id) DO UPDATE SET fetched_at = NOW(), sha256 = $1, attempted_at = NOW(), last_error = NULL,
+             sheets_found = $2, sheets_missing = $3",
     )
     .bind(&sha)
+    .bind(&sheets.found)
+    .bind(&sheets.missing)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     recount(pool).await?;
+    if !sheets.missing.is_empty() {
+        tracing::warn!(missing = ?sheets.missing, found = ?sheets.found, "glossary: sheets not found");
+    }
     tracing::info!(terms = terms.len(), "glossary refreshed");
     Ok(terms.len())
 }
@@ -284,18 +292,21 @@ pub async fn load(pool: &PgPool) -> Result<Vec<StoredTerm>, sqlx::Error> {
 }
 
 /// `(fetched_at, attempted_at, last_error)` of the stored glossary.
-pub async fn meta(
-    pool: &PgPool,
-) -> Result<
-    Option<(
-        Option<chrono::DateTime<chrono::Utc>>,
-        Option<chrono::DateTime<chrono::Utc>>,
-        Option<String>,
-    )>,
-    sqlx::Error,
-> {
+/// The stored copy's download, the last attempt, its error, and the sheets the download
+/// found and missed.
+#[derive(Debug, Default, sqlx::FromRow)]
+pub struct Meta {
+    pub fetched_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub attempted_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub last_error: Option<String>,
+    pub sheets_found: Vec<String>,
+    pub sheets_missing: Vec<String>,
+}
+
+pub async fn meta(pool: &PgPool) -> Result<Option<Meta>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT fetched_at, attempted_at, last_error FROM translators.glossary_meta WHERE id = 1",
+        "SELECT fetched_at, attempted_at, last_error, sheets_found, sheets_missing
+         FROM translators.glossary_meta WHERE id = 1",
     )
     .fetch_optional(pool)
     .await

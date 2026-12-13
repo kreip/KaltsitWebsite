@@ -94,6 +94,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "t032_story_titles",
         include_str!("migrations/t032_story_titles.sql"),
     ),
+    (
+        "t033_glossary_sheets",
+        include_str!("migrations/t033_glossary_sheets.sql"),
+    ),
 ];
 
 pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::Error> {

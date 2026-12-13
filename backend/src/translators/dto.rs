@@ -431,5 +431,10 @@ pub struct Glossary {
     pub last_error: Option<String>,
     /// A download is running now.
     pub refreshing: bool,
+    /// Every sheet of the workbook at the last successful download, in its order.
+    pub sheets_found: Vec<String>,
+    /// The sheets the site reads that the last download did not find (renamed or deleted):
+    /// their rows are not in the glossary.
+    pub sheets_missing: Vec<String>,
     pub terms: Vec<GlossaryTerm>,
 }

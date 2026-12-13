@@ -417,8 +417,13 @@ pub async fn glossary(
 }
 
 async fn glossary_body(state: &AppState) -> Result<Glossary, ApiError> {
-    let meta = glossary::meta(&state.db).await?;
-    let (fetched_at, attempted_at, last_error) = meta.unwrap_or((None, None, None));
+    let glossary::Meta {
+        fetched_at,
+        attempted_at,
+        last_error,
+        sheets_found,
+        sheets_missing,
+    } = glossary::meta(&state.db).await?.unwrap_or_default();
     let terms = glossary::load(&state.db)
         .await?
         .into_iter()
@@ -450,6 +455,8 @@ async fn glossary_body(state: &AppState) -> Result<Glossary, ApiError> {
         attempted_at: attempted_at.map(|t| t.timestamp()),
         last_error,
         refreshing: glossary::refreshing(),
+        sheets_found,
+        sheets_missing,
         terms,
     })
 }
