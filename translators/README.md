@@ -495,7 +495,13 @@ sheets_missing`, t033); «Глоссарий» and «Админ» → «Обсл
 …: его строки не попали в глоссарий. Листы в таблице: …». A renamed sheet: add its new
 name to the rule's `names`.
 In a line, names (both name sheets), classes and races match only with the case as in the
-glossary, «Термины и прочее» in any case; a longer term wins over a shorter one. The Russian is
+glossary, «Термины и прочее» in any case; a longer term wins over a shorter one.
+A one-word key that is also an everyday English word (`common_word`, t034: in the story it
+stands in lower case in ≥ 5 lines and in at least as many lines as written — «will», «young»,
+«guard», «may», «sharp»; worked out at every recount, `matcher::common_words`) is not the
+term at the start of a sentence (after `.`, `!`, `?`, a quote, a dash, a colon, a tag; not
+after «Mr.», «Dr.»…: «Will do.», «May I ask…») nor after another capitalised word («Royal
+Guard», «Young Master»; not after a title or an address: «Captain Will», «Ask Will»). The Russian is
 checked by word stem: one ending cut, the stem at least 3 letters, `ё` = `е`, quotes and
 `ООО` ignored; a multi-word term word by word in a row; an indeclinable name by prefix.
 

@@ -255,6 +255,8 @@ pub struct Finder {
     /// Per term: a class's name (the classes' sheet), a common noun of the
     /// game — inside another name («Royal Guard») it is not the class.
     common: Vec<bool>,
+    /// Per term: [`Term::common_word`] — at the start of a sentence it is the word.
+    common_word: Vec<bool>,
 }
 
 /// The glossary's sheet of the operators' classes.
@@ -334,14 +336,88 @@ fn inside_name(text: &str, start: usize) -> bool {
     })
 }
 
+/// Titles written with a full stop before a name: after «Mr.» a sentence goes on («Mr. Cannot»).
+const TITLES: &[&str] = &[
+    "Mr", "Mrs", "Ms", "Dr", "St", "Prof", "Sgt", "Lt", "Capt", "Col", "Gen", "Jr", "Sr",
+];
+
+/// The word at `start` opens a sentence (or the line): nothing before it but a full stop,
+/// a question or exclamation mark, a quote, a dash, a colon, a line break or a tag.
+fn opens_sentence(text: &str, start: usize) -> bool {
+    let mut head = text[..start].trim_end();
+    // Tags before the word (`<i>Will do.</i>`) are not text.
+    while head.ends_with('>') {
+        match head.rfind('<') {
+            Some(i) => head = head[..i].trim_end(),
+            None => break,
+        }
+    }
+    if head.is_empty() {
+        return true;
+    }
+    if let Some(before) = head.strip_suffix('.') {
+        let word: String = before
+            .chars()
+            .rev()
+            .take_while(|c| c.is_alphabetic())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        if TITLES.contains(&word.as_str()) {
+            return false;
+        }
+    }
+    head.ends_with([
+        '.', '!', '?', '…', '"', '“', '«', '\'', '‘', '(', '[', '—', '–', ':', '\n',
+    ])
+}
+
+/// Capitalised words that stand before a name without making one name with it: a title, an
+/// address, a verb opening a sentence («Captain Will», «Ask Will»).
+const BEFORE_NAMES: &[&str] = &[
+    "Captain",
+    "Miss",
+    "Mister",
+    "Sir",
+    "Lady",
+    "Lord",
+    "Madam",
+    "Madame",
+    "Doctor",
+    "Dr",
+    "Professor",
+    "Uncle",
+    "Aunt",
+    "Brother",
+    "Sister",
+    "Little",
+    "Big",
+    "Mr",
+    "Mrs",
+    "Ms",
+    "Ask",
+    "Tell",
+    "Thank",
+    "Thanks",
+    "Hi",
+    "Hello",
+    "Bye",
+    "Goodbye",
+    "Dear",
+    "Poor",
+];
+
+/// An everyday word after a capitalised word is part of a longer name («Royal Guard», «Young
+/// Master», «Landen Guard»), unless that word is a title or an address («Captain Will»).
+fn inside_name_of_word(text: &str, start: usize) -> bool {
+    inside_name(text, start) && !word_before(text, start).is_some_and(|w| BEFORE_NAMES.contains(&w))
+}
+
 /// The key opens a sentence and a pronoun or a determiner follows it: an
 /// order («Guard this place.», «Silence them!»).
 fn is_order(text: &str, start: usize, end: usize) -> bool {
-    let head = text[..start].trim_end();
-    let opens = head.is_empty()
-        || head.ends_with(['.', '!', '?', '…', '"', '“', '(', '—', ':', '\n'])
-        || head.ends_with("<p=1>");
-    if !opens {
+    if !opens_sentence(text, start) {
         return false;
     }
     let Some(rest) = text[end..].strip_prefix(' ') else {
@@ -349,6 +425,52 @@ fn is_order(text: &str, start: usize, end: usize) -> bool {
     };
     let next: String = rest.chars().take_while(|c| c.is_alphabetic()).collect();
     OBJECTS.contains(&next.as_str())
+}
+
+/// Story lines a word must stand in, in lower case, to be an everyday word.
+const COMMON_MIN_LINES: usize = 5;
+
+/// Per term: [`Term::common_word`] over the story's English. A one-word key matched with its
+/// case (a name, a race, a class…) whose lower-case form stands in at least
+/// [`COMMON_MIN_LINES`] lines and in at least as many lines as the key as written: «will»
+/// (12 794 lines) against «Will» (266), «young» against «Young», «guard» against «Guard»;
+/// not «nine» (105) against «Nine» (136), not «scout» against «Scout».
+pub fn common_words<'a>(terms: &[Term], lines: impl Iterator<Item = &'a str>) -> Vec<bool> {
+    let wanted: std::collections::HashSet<String> = terms
+        .iter()
+        .filter(|t| t.case_sensitive && !t.from_sova && !t.key.contains(' '))
+        .flat_map(|t| [t.key.clone(), t.key.to_lowercase()])
+        .collect();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut in_line: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for line in lines {
+        in_line.clear();
+        for word in
+            line.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’' || c == '-'))
+        {
+            if !word.is_empty() && wanted.contains(word) {
+                in_line.insert(word);
+            }
+        }
+        for w in &in_line {
+            *seen.entry((*w).to_owned()).or_default() += 1;
+        }
+    }
+    terms
+        .iter()
+        .map(|t| {
+            if !t.case_sensitive || t.from_sova || t.key.contains(' ') {
+                return false;
+            }
+            let lower = t.key.to_lowercase();
+            if lower == t.key {
+                return false;
+            }
+            let lower_lines = seen.get(&lower).copied().unwrap_or(0);
+            let as_written = seen.get(&t.key).copied().unwrap_or(0);
+            lower_lines >= COMMON_MIN_LINES && lower_lines >= as_written
+        })
+        .collect()
 }
 
 /// One term key found in a text: the byte range and the terms (rows) it names.
@@ -393,19 +515,22 @@ impl Finder {
             .iter()
             .map(|t| t.sheet.starts_with(CLASSES_SHEET) && !t.from_sova)
             .collect();
+        let common_word = terms.iter().map(|t| t.common_word).collect();
         Self {
             exact,
             exact_terms,
             folded,
             folded_terms,
             common,
+            common_word,
         }
     }
 
     /// Every term key in `text` on word boundaries; overlaps go to the longer
     /// key. A word that is part of a longer name is not the term: a class's
-    /// name after a capitalised word («Royal Guard»), and a one-word key that
-    /// opens an order («Guard this place»).
+    /// name after a capitalised word («Royal Guard»), a one-word key that
+    /// opens an order («Guard this place»), and an everyday word that opens a
+    /// sentence («Will do.», «Young one…»).
     pub fn find(&self, text: &str) -> Vec<Found> {
         let mut all = Vec::new();
         for (ac, terms) in [
@@ -423,7 +548,10 @@ impl Finder {
                 let names = &terms[m.pattern().as_usize()];
                 if one_word
                     && (is_order(text, m.start(), m.end())
-                        || (names.iter().all(|&t| self.common[t]) && inside_name(text, m.start())))
+                        || (names.iter().all(|&t| self.common[t]) && inside_name(text, m.start()))
+                        || (names.iter().all(|&t| self.common_word[t])
+                            && (opens_sentence(text, m.start())
+                                || inside_name_of_word(text, m.start()))))
                 {
                     continue;
                 }
@@ -568,5 +696,60 @@ mod tests {
         }
         // A name after a title is still the name.
         assert_eq!(f.find("Captain Ch'en is here.").len(), 1);
+    }
+
+    #[test]
+    fn an_everyday_word_opening_a_sentence_is_not_the_name() {
+        let mut will = term("Will", "Уилл", true);
+        will.common_word = true;
+        let mut cannot = term("Cannot", "Кэннот", true);
+        cannot.common_word = true;
+        let missy = term("Missy", "Мисси", true);
+        let terms = vec![will, cannot, missy];
+        let f = Finder::new(&terms);
+        for text in [
+            "Will do.",
+            "Is he infected or not? Will he really sell the shop to me?",
+            "<i>Will</i> you come?",
+            "\"Will you?\"",
+            "'Will all who are lost find salvation.'",
+            "Cannot be helped.",
+            "The Royal Will has spoken.",
+        ] {
+            assert!(f.find(text).is_empty(), "{text}");
+        }
+        for text in [
+            "Ask Will about it.",
+            "Captain Will is here.",
+            "Tell me, Will.",
+            "Where are the goods, Mr. Cannot?",
+            "Mr. Cannot... you never told us.",
+            "Missy? What are you bawling about...?",
+        ] {
+            assert_eq!(f.find(text).len(), 1, "{text}");
+        }
+    }
+
+    #[test]
+    fn everyday_words_are_told_by_the_story() {
+        let terms = vec![
+            term("Will", "Уилл", true),
+            term("Nine", "Найн", true),
+            term("Rhodes Island", "Родос Айленд", true),
+            term("originium", "ориджиниум", false),
+        ];
+        let mut lines: Vec<&str> = vec![
+            "We will go.",
+            "I will.",
+            "You will see.",
+            "It will rain.",
+            "Who will?",
+            "Will do.",
+        ];
+        lines.extend(["Nine is here.", "Nine!", "nine of them."]);
+        assert_eq!(
+            common_words(&terms, lines.into_iter()),
+            [true, false, false, false]
+        );
     }
 }

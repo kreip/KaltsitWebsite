@@ -167,6 +167,11 @@ pub struct Term {
     /// Unix seconds of the last change of its Russian in the sheet, when known
     /// (set from the stored copy; the parser leaves it None).
     pub changed_at: Option<i64>,
+    /// The key is also an everyday English word («Will», «Young», «Guard»): the story writes
+    /// it in lower case at least as often as with a capital, so at the start of a sentence it
+    /// is the word, not the name (`matcher::common_words`; set by the recount, the parser
+    /// leaves it false).
+    pub common_word: bool,
 }
 
 fn cell(row: &[Data], i: usize) -> String {

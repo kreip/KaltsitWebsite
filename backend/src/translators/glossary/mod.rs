@@ -252,6 +252,7 @@ pub struct StoredTerm {
     pub found_lines: i32,
     pub cn_game: Option<String>,
     pub changed_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub common_word: bool,
 }
 
 impl StoredTerm {
@@ -271,6 +272,7 @@ impl StoredTerm {
             case_sensitive: self.case_sensitive,
             from_sova: self.from_sova,
             changed_at: self.changed_at.map(|t| t.timestamp()),
+            common_word: self.common_word,
         }
     }
 }
@@ -291,7 +293,6 @@ pub async fn load(pool: &PgPool) -> Result<Vec<StoredTerm>, sqlx::Error> {
         .await
 }
 
-/// `(fetched_at, attempted_at, last_error)` of the stored glossary.
 /// The stored copy's download, the last attempt, its error, and the sheets the download
 /// found and missed.
 #[derive(Debug, Default, sqlx::FromRow)]
@@ -685,9 +686,14 @@ pub async fn recount(pool: &PgPool) -> anyhow::Result<()> {
     }
     let rows = stat_lines(pool).await?;
     let ids: Vec<i32> = stored.iter().map(|s| s.id).collect();
-    let all = tokio::task::spawn_blocking(move || {
-        let terms: Vec<Term> = stored.iter().map(StoredTerm::as_term).collect();
-        stats(&terms, &rows)
+    let (all, common) = tokio::task::spawn_blocking(move || {
+        let mut terms: Vec<Term> = stored.iter().map(StoredTerm::as_term).collect();
+        // Which keys are everyday words is told by the story itself, before the count uses it.
+        let common = matcher::common_words(&terms, rows.iter().map(|r| r.en.as_str()));
+        for (t, c) in terms.iter_mut().zip(&common) {
+            t.common_word = *c;
+        }
+        (stats(&terms, &rows), common)
     })
     .await?;
     let counts: Vec<i32> = all.iter().map(|s| s.story_lines).collect();
@@ -701,9 +707,9 @@ pub async fn recount(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query(
         "UPDATE translators.glossary_terms g
          SET story_lines = c.n, checked_lines = c.checked, found_lines = c.found,
-             game_variants = c.variants, cn_game = c.cn
-         FROM UNNEST($1::int[], $2::int[], $3::int[], $4::int[], $5::jsonb[], $6::text[])
-             AS c(id, n, checked, found, variants, cn)
+             game_variants = c.variants, cn_game = c.cn, common_word = c.common
+         FROM UNNEST($1::int[], $2::int[], $3::int[], $4::int[], $5::jsonb[], $6::text[], $7::bool[])
+             AS c(id, n, checked, found, variants, cn, common)
          WHERE g.id = c.id",
     )
     .bind(&ids)
@@ -712,6 +718,7 @@ pub async fn recount(pool: &PgPool) -> anyhow::Result<()> {
     .bind(&found)
     .bind(&variants)
     .bind(&cn)
+    .bind(&common)
     .execute(pool)
     .await?;
     Ok(())
@@ -737,6 +744,7 @@ mod stats_tests {
             case_sensitive: true,
             from_sova: false,
             changed_at: None,
+            common_word: false,
         }
     }
 
