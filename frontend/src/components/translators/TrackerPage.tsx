@@ -14,9 +14,10 @@ import { createContext, useCallback, useContext, useId, useMemo, useState } from
 import { ClassIcon } from "#/components/operators/list/impl/components/Icons";
 import { CLASSES } from "#/components/operators/list/impl/constants";
 import type { IReadFraction, LibGroup, LibIndex } from "#/components/story/library/impl/derive";
-import { GroupCard, GroupGrid } from "#/components/story/library/impl/GroupCard";
+import { GroupCard } from "#/components/story/library/impl/GroupCard";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { Card } from "#/components/ui/card";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -69,7 +70,7 @@ function TrackerBody({ search, onSearch }: { search: ITrackerSearch; onSearch: (
     const counts = useMemo(() => (tracker.data && (tab === "operators" || index.data) ? tally(tabStatuses(tab, groupIds, tracker.data.operators, marks)) : null), [tab, groupIds, tracker.data, index.data, marks]);
 
     return (
-        <div className="page-shell [--page-max:1400px]">
+        <div className="page-shell [--page-max:1800px]">
             <PageHeader className="mb-4" title={t("tracker.title")} description={t("tracker.description")} />
             {tracker.isError ? (
                 <LoadFailed message={t("tracker.failed")} onRetry={() => void tracker.refetch()} />
@@ -294,13 +295,13 @@ function Stories({ index, data, marks, sub, onSub, t }: { index: LibIndex | unde
                     {index === undefined ? (
                         <Skeleton className="h-48 w-full" />
                     ) : (
-                        <GroupGrid>
+                        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] gap-4">
                             {groups
                                 .filter((g) => subOf(g) === s)
                                 .map((g) => (
                                     <StoryCard key={g.id} group={g} ru={names.get(g.name)} status={marks.get(markKey("story", g.id)) ?? "none"} onOpen={open} t={t} />
                                 ))}
-                        </GroupGrid>
+                        </div>
                     )}
                 </TabsPanel>
             ))}
@@ -314,19 +315,25 @@ function noFraction(group: LibGroup): IReadFraction {
     return { read: 0, total, listed: group.stories.length, done: false };
 }
 
+/**
+ * A wide card, 2–4 to a row by the screen's width: the chapter's ticket on the left,
+ * its names and status on the right.
+ */
 function StoryCard({ group, ru, status, onOpen, t }: { group: LibGroup; ru: string | undefined; status: TrackerStatus; onOpen: (groupId: string) => void; t: T }): React.ReactElement {
     const fraction = useMemo(() => noFraction(group), [group]);
     return (
-        <div className="flex min-w-0 flex-col gap-1.5">
-            <GroupCard group={group} fraction={fraction} onOpen={onOpen} hideKind drawnName={ru} />
-            <div className="flex flex-col items-start gap-1 px-1">
+        <Card className="flex-row items-start gap-4 p-3">
+            <div className="w-40 shrink-0 sm:w-56">
+                <GroupCard group={group} fraction={fraction} onOpen={onOpen} hideKind drawnName={ru} />
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 py-1">
                 <span className="min-w-0 text-sm">
                     <span className="block text-pretty break-words font-medium leading-snug">{ru ?? group.name}</span>
                     {ru && ru !== group.name ? <span className="block break-words text-muted-foreground text-xs">{group.name}</span> : null}
                 </span>
                 <Status kind="story" objectId={group.id} status={status} label={ru ?? group.name} t={t} />
             </div>
-        </div>
+        </Card>
     );
 }
 
