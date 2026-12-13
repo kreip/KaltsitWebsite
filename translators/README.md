@@ -108,7 +108,7 @@ the dictionaries are the game's text, and there is nothing to export.
 `/translators/progress` («Прогресс перевода»; the «Русификатор» menu and the footer link to it) is for
 everyone, signed in or not: «Последние изменения» (a date and a line, the latest first), **Stories** —
 the main story, the side stories (intermezzi among them) and the story collections, each chapter the
-library's own card (`GroupCard`) with its Russian name — and **Operators**: portrait, name and the
+library's own picture (`GroupCard`) with its Russian name — and **Operators**: portrait, name and the
 columns of the team's sheet «Трекер личных дел» (Personal file, Modules X / Y / Δ / α-β, Operator
 records 1 and 2; «—» where the operator has no such module or record), with a name search (Russian or
 English) and status and class filters. Each status is «нет перевода», «в работе» or «в игре».
@@ -120,6 +120,32 @@ They live in `translators.tracker_statuses` (no row is «нет перевода
 `PUT …/tracker/status`, `POST` / `DELETE …/tracker/changes` for a translator or an admin). The chapters
 come from the story library, the operators from the game data (playable and obtainable: no reserve or
 event-only operators), so a new one shows by itself with «нет перевода».
+
+A story card is wide, 2–4 to a row by the screen's width (the kit's `Card`, the page up to 1800 px):
+the chapter's picture on the left — the library's ticket (`GroupCard` with `noSpec`: no line of counts
+under it) — and on the right «Глава N: русское название» (an event: the name alone), the English under
+it, and the status. The Russian name is the team's: the sheet **«Трекер сюжетов»** of the glossary's
+workbook (English in A, Russian in B, «Episode N:» / «Эпизод N:» dropped, of «А | Б» the first), read
+with the glossary («Обновить глоссарий», the import) into `translators.glossary_titles` (t032); else a
+glossary term written as the group's name (Stultifera Navis → «Корабль дураков»); else the old pack's.
+
+**Pictures locally.** The cards draw the game's Story Collection art (`textures/spritepack/mixstory_*`,
+the key visual and the title logotype) and the Archives pictures (`story_review_*`). The `gamedata`
+download profile carries no pictures, so the server has no `bannerUrl` / `titleImageUrl` and every card
+is a black plate with its name in letters. The site in production takes them from its object store.
+To have them locally (18 bundles, ~55 MB; 175 MB unpacked):
+
+    cd ~/kaltsitwebsite/assets
+    docker run --rm --user $(id -u):$(id -g) -v $PWD/ArkAssets:/data/ArkAssets kaltsit-assets downloader --server en --savedir /data/ArkAssets/en download --all --include "spritepack/mixstory_,spritepack/story_review_chapter_bg_,spritepack/story_review_mini_activity_bg_"
+    mkdir -p /tmp/art-in/spritepack /tmp/art-out
+    cp ArkAssets/en/spritepack/mixstory_*.ab ArkAssets/en/spritepack/story_review_*.ab /tmp/art-in/spritepack/
+    docker run --rm --user $(id -u):$(id -g) -v /tmp/art-in:/in -v /tmp/art-out:/out kaltsit-assets unpacker extract -i /in -o /out --image -j 4
+    cp -r /tmp/art-out/textures output/en/
+    cd .. && docker compose restart backend
+
+A page loads ~180 pictures from the backend, which a local browser reaches from the Docker network,
+not loopback: past the request limit the rest fail and the cards go black again. The local
+`docker-compose.override.yml` exempts that network: `RATE_LIMIT_EXEMPT_IPS: "172.16.0.0/12"`.
 
 ## Development sign-in
 
