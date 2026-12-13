@@ -73,6 +73,8 @@ export interface IGroupCardProps {
     hideKind?: boolean;
     /** The name the card draws as text when it has no logotype (fork: the translation tracker's Russian name); a logotype image is never replaced. */
     drawnName?: string;
+    /** Draw the ticket alone, without the line under it (fork: the translation tracker's card says its own). */
+    noSpec?: boolean;
 }
 
 /** Row inks go on the button because the row's left rule reads `--ticket-c1`; the ticket's live on `InkDot` / `InkFill`. */
@@ -156,7 +158,7 @@ function FittedTitle({ name }: { name: string }): React.ReactElement {
  * `stage_mix_story_overall_group_item_view` (`ui/[uc]mixstory.ab`): key visual
  * cover-fitted at 113%, 516x260 logotype on top. Dark in both themes.
  */
-export const GroupCard = memo(function GroupCard({ group, fraction, onOpen, hideKind = false, drawnName }: IGroupCardProps): React.ReactElement {
+export const GroupCard = memo(function GroupCard({ group, fraction, onOpen, hideKind = false, drawnName, noSpec = false }: IGroupCardProps): React.ReactElement {
     const t: BrowseT = useT("story");
     const { wpm } = useReadingSpeed();
     const humanTime = useHumanTime();
@@ -195,16 +197,18 @@ export const GroupCard = memo(function GroupCard({ group, fraction, onOpen, hide
                         </Tooltip>
                     ) : null}
                 </span>
-                <span className={styles.spec}>
-                    <InkDot art={art} />
-                    <span className={styles.specText}>
-                        {spec.map((part, at) => (
-                            <span key={part} className={styles.specField}>
-                                {at < spec.length - 1 ? `${part} ·` : part}
-                            </span>
-                        ))}
+                {noSpec ? null : (
+                    <span className={styles.spec}>
+                        <InkDot art={art} />
+                        <span className={styles.specText}>
+                            {spec.map((part, at) => (
+                                <span key={part} className={styles.specField}>
+                                    {at < spec.length - 1 ? `${part} ·` : part}
+                                </span>
+                            ))}
+                        </span>
                     </span>
-                </span>
+                )}
             </button>
             <ThemeGlyph group={group} className={styles.cardPlay} />
         </div>

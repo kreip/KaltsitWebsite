@@ -13,6 +13,7 @@ import type React from "react";
 import { createContext, useCallback, useContext, useId, useMemo, useState } from "react";
 import { ClassIcon } from "#/components/operators/list/impl/components/Icons";
 import { CLASSES } from "#/components/operators/list/impl/constants";
+import { chapterNumberOf } from "#/components/story/library/impl/chapters";
 import type { IReadFraction, LibGroup, LibIndex } from "#/components/story/library/impl/derive";
 import { GroupCard } from "#/components/story/library/impl/GroupCard";
 import { Badge } from "#/components/ui/badge";
@@ -316,22 +317,26 @@ function noFraction(group: LibGroup): IReadFraction {
 }
 
 /**
- * A wide card, 2–4 to a row by the screen's width: the chapter's ticket on the left,
- * its names and status on the right.
+ * A wide card, 2–4 to a row by the screen's width: the chapter's picture (the library's
+ * ticket, without its line of counts) on the left; on the right «Глава N: русское
+ * название» (an event: the name alone), the English under it smaller, and the status.
  */
 function StoryCard({ group, ru, status, onOpen, t }: { group: LibGroup; ru: string | undefined; status: TrackerStatus; onOpen: (groupId: string) => void; t: T }): React.ReactElement {
     const fraction = useMemo(() => noFraction(group), [group]);
+    const chapter = chapterNumberOf(group);
+    const name = ru ?? group.name;
+    const caption = chapter === null ? name : t("tracker.chapterName", { n: chapter, name });
     return (
         <Card className="flex-row items-start gap-4 p-3">
             <div className="w-40 shrink-0 sm:w-56">
-                <GroupCard group={group} fraction={fraction} onOpen={onOpen} hideKind drawnName={ru} />
+                <GroupCard group={group} fraction={fraction} onOpen={onOpen} hideKind drawnName={ru} noSpec />
             </div>
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 py-1">
-                <span className="min-w-0 text-sm">
-                    <span className="block text-pretty break-words font-medium leading-snug">{ru ?? group.name}</span>
-                    {ru && ru !== group.name ? <span className="block break-words text-muted-foreground text-xs">{group.name}</span> : null}
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-2 py-1">
+                <span className="min-w-0">
+                    <span className="block text-pretty break-words font-medium text-sm leading-snug">{caption}</span>
+                    {ru && ru !== group.name ? <span className="mt-0.5 block break-words text-muted-foreground text-xs">{group.name}</span> : null}
                 </span>
-                <Status kind="story" objectId={group.id} status={status} label={ru ?? group.name} t={t} />
+                <Status kind="story" objectId={group.id} status={status} label={caption} t={t} />
             </div>
         </Card>
     );

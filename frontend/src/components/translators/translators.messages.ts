@@ -3251,6 +3251,10 @@ export const messages = {
         text: "{status}: {count}",
         description: "One part of the line over the tabs, e.g. «In game: 12». {status} is the status's name, {count} how many.",
     },
+    "tracker.chapterName": {
+        text: "Chapter {n}: {name}",
+        description: "A main story chapter's caption on the tracker, e.g. «Chapter 9: Stormwatch». {n} is the chapter's number, {name} its name.",
+    },
     "tracker.changes.day": {
         text: "Date",
         description: "Label of the date of a new line of the changes.",

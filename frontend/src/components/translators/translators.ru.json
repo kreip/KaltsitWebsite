@@ -841,6 +841,7 @@
     "tracker.saveFailed": "Не сохранилось. Попробуйте ещё раз.",
     "tracker.statusOf": "{name}: {status}. Сменить статус",
     "tracker.summary": "{status}: {count}",
+    "tracker.chapterName": "Глава {n}: {name}",
     "tracker.changes.day": "Дата",
     "tracker.changes.text": "Изменение",
     "tracker.changes.placeholder": "Добавлен перевод: …",

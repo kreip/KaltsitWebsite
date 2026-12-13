@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-04T18:27:13.734Z",
+    "generatedAt": "2026-12-13T18:17:49.837Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -54442,6 +54442,15 @@
             "placeholders": []
         },
         {
+            "key": "translators.admin.moved.shared",
+            "namespace": "translators",
+            "source_text": "{count, plural, one {# edit} other {# edits}} moved to a shared entry of the textmap (a class, a base skill, a speaker's name)",
+            "description": "Admin tab, the move of old edits: edits made for one place of a class, base skill or speaker's name, moved to the one textmap entry all those places share.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
             "key": "translators.admin.moved.spaced",
             "namespace": "translators",
             "source_text": "{count, plural, one {# edit} other {# edits}} of a text the old pack kept with spaces for line breaks moved to the game data's place of that text",
@@ -58167,15 +58176,6 @@
             ]
         },
         {
-            "key": "translators.places.note",
-            "namespace": "translators",
-            "source_text": "This line also stands in {count, plural, one {# other place} other {# other places}}: the edit applies to all.",
-            "description": "Warning under the editor when the same dictionary entry appears elsewhere in the story.",
-            "placeholders": [
-                "count"
-            ]
-        },
-        {
             "key": "translators.places.show",
             "namespace": "translators",
             "source_text": "Show places",
@@ -59384,6 +59384,15 @@
             "placeholders": []
         },
         {
+            "key": "translators.shared.note",
+            "namespace": "translators",
+            "source_text": "Shared entry: changes everywhere ({count, plural, one {# place} other {# places}})",
+            "description": "Under a text of a card, in the editor and in the list of places: one entry of the textmap many places show (a class, a base skill, a speaker's name), so an edit changes all of them.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
             "key": "translators.spread.apply",
             "namespace": "translators",
             "source_text": "Replace in {count, plural, one {# place} other {# places}}",
@@ -60112,6 +60121,16 @@
             "source_text": "Latest changes",
             "description": "Heading of the tracker's hand-written list of changes.",
             "placeholders": []
+        },
+        {
+            "key": "translators.tracker.chapterName",
+            "namespace": "translators",
+            "source_text": "Chapter {n}: {name}",
+            "description": "A main story chapter's caption on the tracker, e.g. «Chapter 9: Stormwatch». {n} is the chapter's number, {name} its name.",
+            "placeholders": [
+                "n",
+                "name"
+            ]
         },
         {
             "key": "translators.tracker.col.dossier",
