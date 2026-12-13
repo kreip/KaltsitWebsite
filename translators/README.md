@@ -486,8 +486,16 @@ first row is a header; rows without Russian are skipped; cells are trimmed; an e
 sheet is not an error. `A / B` in a cell is several English keys for one Russian; on
 Sova's sheet only, `A, B` → `X, Y` pair up when the counts match (else every key gets
 the whole Russian); `Amiya (Guard)` is the key `Amiya` with the bracket shown beside it.
-In a line, names, classes and races match only with the case as in the glossary, the
-"various terms" sheet in any case; a longer term wins over a shorter one. The Russian is
+The sheets read (`glossary/parse.rs::SHEETS`): «Игровые персонажи», «Классы и подклассы»,
+«Расы и не только», «Термины и прочее» (before 12.2026 «Различные термины», still read),
+«Имена (NPC) и прочее», «Организации», «Страны, города и локации», «Украдено у Совы…» (may
+be absent), and «Трекер сюжетов» for the tracker's chapter names. Every download stores the
+workbook's sheets and the expected ones it did not find (`glossary_meta.sheets_found /
+sheets_missing`, t033); «Глоссарий» and «Админ» → «Обслуживание» then say «Не найден лист
+…: его строки не попали в глоссарий. Листы в таблице: …». A renamed sheet: add its new
+name to the rule's `names`.
+In a line, names (both name sheets), classes and races match only with the case as in the
+glossary, «Термины и прочее» in any case; a longer term wins over a shorter one. The Russian is
 checked by word stem: one ending cut, the stem at least 3 letters, `ё` = `е`, quotes and
 `ООО` ignored; a multi-word term word by word in a row; an indeclinable name by prefix.
 
