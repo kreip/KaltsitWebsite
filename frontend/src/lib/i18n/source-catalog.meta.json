@@ -1,6 +1,6 @@
 {
     "generatedBy": "bun run i18n:extract",
-    "generatedAt": "2026-12-13T18:17:49.837Z",
+    "generatedAt": "2026-12-13T19:27:20.641Z",
     "entries": [
         {
             "key": "admin.home.access.everyList",
@@ -54260,6 +54260,15 @@
             "placeholders": []
         },
         {
+            "key": "translators.admin.glossary.hint",
+            "namespace": "translators",
+            "source_text": "Downloads the team's Google Sheet again ({count, plural, one {# term} other {# terms}} now) and checks the lines against it. A sheet the site reads and does not find is named here.",
+            "description": "Under the Refresh glossary button in the Admin tab.",
+            "placeholders": [
+                "count"
+            ]
+        },
+        {
             "key": "translators.admin.import.error",
             "namespace": "translators",
             "source_text": "The last import failed: {error}",
@@ -57313,6 +57322,26 @@
             "source_text": "All sheets",
             "description": "Sheet filter option: every sheet.",
             "placeholders": []
+        },
+        {
+            "key": "translators.glossary.sheetName",
+            "namespace": "translators",
+            "source_text": "“{name}”",
+            "description": "One sheet's name in a list of them, in quotes.",
+            "placeholders": [
+                "name"
+            ]
+        },
+        {
+            "key": "translators.glossary.sheetsMissing",
+            "namespace": "translators",
+            "source_text": "{count, plural, one {Sheet {missing} was not found in the table: its rows are} other {Sheets {missing} were not found in the table: their rows are}} not in the glossary. Sheets in the table: {found}. If a sheet was renamed, tell the developer its new name.",
+            "description": "Warning after a glossary download that did not find a sheet the site reads. {missing} and {found} are lists of sheet names, {count} how many are missing.",
+            "placeholders": [
+                "count",
+                "found",
+                "missing"
+            ]
         },
         {
             "key": "translators.glossary.showLines",

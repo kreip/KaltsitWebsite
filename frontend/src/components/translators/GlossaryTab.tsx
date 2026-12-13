@@ -100,7 +100,8 @@ function errorWords(error: string, t: T): string {
     return t("glossary.error.other", { message: error.replace(/^other:/, "") });
 }
 
-function Freshness({ data, t }: { data: Glossary; t: T }): React.ReactElement {
+/** The download's date, its error, and the sheets it did not find; the «Глоссарий» and «Админ» tabs. */
+export function Freshness({ data, t }: { data: Glossary; t: T }): React.ReactElement {
     const f = useFormatters();
     const when = (s: number) => f.date(s * 1000, { dateStyle: "medium", timeStyle: "short" });
     return (
@@ -113,7 +114,18 @@ function Freshness({ data, t }: { data: Glossary; t: T }): React.ReactElement {
                     </AlertDescription>
                 </Alert>
             ) : null}
+            {data.sheetsMissing.length > 0 ? <SheetsMissing data={data} t={t} /> : null}
         </div>
+    );
+}
+
+/** «Не найден лист …: его строки не попали в глоссарий. Листы в таблице: …» — a renamed sheet is not skipped silently. */
+function SheetsMissing({ data, t }: { data: Glossary; t: T }): React.ReactElement {
+    const names = (list: readonly string[]) => list.map((name) => t("glossary.sheetName", { name })).join(", ");
+    return (
+        <Alert variant="warning">
+            <AlertDescription>{t("glossary.sheetsMissing", { count: data.sheetsMissing.length, missing: names(data.sheetsMissing), found: names(data.sheetsFound) })}</AlertDescription>
+        </Alert>
     );
 }
 

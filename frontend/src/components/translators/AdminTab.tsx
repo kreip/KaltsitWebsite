@@ -6,7 +6,7 @@
  * with the development sign-in on, the test edits to clean away.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Languages, Play, Trash2, Upload, X } from "lucide-react";
+import { Check, Copy, Languages, Play, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import type React from "react";
 import { useRef, useState } from "react";
 import { AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle } from "#/components/ui/alert-dialog";
@@ -31,9 +31,11 @@ import {
     decideRequestFn,
     deleteTestEditsFn,
     finishTextmapUploadFn,
+    glossaryQueryOptions,
     importStatusQueryOptions,
     membersQueryOptions,
     movedEditsQueryOptions,
+    refreshGlossaryFn,
     refreshSiteTextsFn,
     removeMemberFn,
     setMemberRoleFn,
@@ -50,6 +52,7 @@ import type { ImportStatus } from "#/types/generated/ImportStatus";
 import type { MemberRow } from "#/types/generated/MemberRow";
 import type { TestEdit } from "#/types/generated/TestEdit";
 import type { TranslatorsMe } from "#/types/generated/TranslatorsMe";
+import { Freshness } from "./GlossaryTab";
 import { useStoryNames } from "./storyNames";
 import type { messages } from "./translators.messages";
 
@@ -471,6 +474,7 @@ function Service({ t }: { t: T }): React.ReactElement {
                 <span className="text-subtle-foreground text-xs">{t("admin.import.hint")}</span>
             </div>
             <TextmapUpload t={t} />
+            <GlossaryBlock t={t} />
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" variant="outline" onClick={() => texts.mutate()} disabled={texts.isPending}>
@@ -483,6 +487,32 @@ function Service({ t }: { t: T }): React.ReactElement {
             <MovedBlock t={t} />
             <TestEditsBlock t={t} />
         </section>
+    );
+}
+
+/** «Обновить глоссарий» and what the last download found: its date, its error, a sheet it did not find. */
+function GlossaryBlock({ t }: { t: T }): React.ReactElement {
+    const queryClient = useQueryClient();
+    const query = useQuery(glossaryQueryOptions());
+    const refresh = useMutation({
+        mutationFn: () => refreshGlossaryFn(),
+        onSuccess: (data) => queryClient.setQueryData(glossaryQueryOptions().queryKey, data),
+        onError: () => toastManager.add({ title: t("admin.failed"), type: "error" }),
+    });
+    if (query.isError) return <LoadFailed layout="inline" message={t("admin.load")} onRetry={() => query.refetch()} />;
+    const data = query.data;
+    const busy = (data?.refreshing ?? false) || refresh.isPending;
+    return (
+        <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => refresh.mutate()} disabled={busy || !data}>
+                    {busy ? <Spinner /> : <RefreshCw aria-hidden="true" />}
+                    {busy ? t("glossary.refreshing") : t("glossary.refresh")}
+                </Button>
+            </div>
+            {data ? <Freshness data={data} t={t} /> : <Skeleton className="h-5 w-64" />}
+            <span className="text-subtle-foreground text-xs">{t("admin.glossary.hint", { count: data?.terms.length ?? 0 })}</span>
+        </div>
     );
 }
 

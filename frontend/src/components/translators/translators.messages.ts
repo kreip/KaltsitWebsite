@@ -236,6 +236,14 @@ export const messages = {
         text: "The last download failed ({date}). The stored copy is shown.",
         description: "Warning when the last download of the glossary failed; date is the attempt's time.",
     },
+    "glossary.sheetsMissing": {
+        text: "{count, plural, one {Sheet {missing} was not found in the table: its rows are} other {Sheets {missing} were not found in the table: their rows are}} not in the glossary. Sheets in the table: {found}. If a sheet was renamed, tell the developer its new name.",
+        description: "Warning after a glossary download that did not find a sheet the site reads. {missing} and {found} are lists of sheet names, {count} how many are missing.",
+    },
+    "glossary.sheetName": {
+        text: "“{name}”",
+        description: "One sheet's name in a list of them, in quotes.",
+    },
     "glossary.refresh": {
         text: "Refresh glossary",
         description: "Button that downloads the glossary again from the team's Google Sheet.",
@@ -2335,6 +2343,10 @@ export const messages = {
     "admin.siteTexts.refresh": {
         text: "Refresh site texts",
         description: "Button that loads the site's Russian around the section (header, menus, shared buttons) into the site's translations again.",
+    },
+    "admin.glossary.hint": {
+        text: "Downloads the team's Google Sheet again ({count, plural, one {# term} other {# terms}} now) and checks the lines against it. A sheet the site reads and does not find is named here.",
+        description: "Under the Refresh glossary button in the Admin tab.",
     },
     "admin.siteTexts.hint": {
         text: "The Russian of the header, menus and shared buttons shipped with the section: written where the site has no Russian yet (never over a translation made in the admin panel), the section's menu item always. Done at every start too.",

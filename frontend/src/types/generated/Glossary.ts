@@ -25,5 +25,14 @@ export type Glossary = {
      * A download is running now.
      */
     refreshing: boolean;
+    /**
+     * Every sheet of the workbook at the last successful download, in its order.
+     */
+    sheetsFound: Array<string>;
+    /**
+     * The sheets the site reads that the last download did not find (renamed or deleted):
+     * their rows are not in the glossary.
+     */
+    sheetsMissing: Array<string>;
     terms: Array<GlossaryTerm>;
 };
